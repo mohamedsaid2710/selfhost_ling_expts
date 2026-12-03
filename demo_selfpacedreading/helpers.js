@@ -1,41 +1,14 @@
 // =========================================================================
-// helpers.js -- the machinery behind experiment.js.
+// helpers.js -- used by experiment.js.  No need to edit this file.
 //
-// NO NEED TO EDIT THIS FILE.  Everything a study changes is in the YOUR
-// STUDY block at the top of experiment.js (settings, texts, practice
-// sentences, questionnaire) and at the top of style.css (the look).
-//
-// Contents, in file order.  * = called from experiment.js.
-//
-//   1. Loading stimulus files ....... loadStimuli*  (reads .tsv/.csv, any
-//                                     delimiter, optional header row)
-//   2. Latin square ................. assignedLatinSquareList*  (which list a
-//                                     participant gets), checkLatinSquare
-//   3. Comprehension questions ...... assignQuestionTrials*  (which sentences
-//                                     get a question), normalizeYesNo*,
-//                                     validateCorrectAnswers*
-//   4. Device and reading display ... detectDevice*  (computer or phone),
-//                                     splitRegions*, validateRegions*
-//                                     ({braces}), preventScrollKeys*, md*
-//   5. Saving the results ........... saveData*  (sends to the server, shows
-//                                     the closing screen, offers a retry)
-//   6. Small utilities .............. localTimestamp*, participantTimeZone*,
-//                                     csvFrom*
+//   1. Loading stimulus files     4. Device and reading display
+//   2. Latin square               5. Saving the results
+//   3. Comprehension questions    6. Small utilities
 // =========================================================================
 
 // ---- 1. Loading stimulus files -------------------------------------------
-//
-// Three things are deliberately *not* assumed about a stimulus file:
-//
-//   - its extension.  `loadStimuli("target_sentences")` tries .tsv and .csv in
-//     turn and uses whichever exists, because people export from Excel,
-//     LibreOffice and R and each offers a different default.
-//   - its delimiter.  Sniffed from the content, not the extension: a file
-//     called .csv that is actually tab-separated (a common Excel export on a
-//     German locale) reads correctly.
-//   - its column order.  A header row, if present, is recognised by name, so
-//     columns may be renamed and reordered and extra ones ignored.  A file
-//     with no header is read positionally, exactly as before.
+// Extension (.tsv/.csv), delimiter and column order are all detected; a header
+// row is matched by name, a file without one is read by position.
 
 function fetchURLContentSync(url, opts) {
   opts = opts || {};
@@ -57,24 +30,15 @@ function fetchURLContentSync(url, opts) {
   }
 }
 
-// Extensions tried, in order, when a stimulus file is named without one.
+// Tried in order when no extension is given.
 const STIMULUS_EXTENSIONS = [".tsv", ".csv"];
 
 /**
- * Split delimited text into rows of cells, following RFC 4180: a field may be
- * wrapped in double quotes, a doubled quote inside such a field is a literal
- * quote, and a quoted field may contain the delimiter and newlines.
- *
- * The naive `line.split(delimiter)` this replaces truncated any .csv sentence
- * at its first comma and silently pushed the remainder into the question
- * column — and these stimuli are full of commas.
- *
- * Unquoted cells are trimmed; quoted cells are returned verbatim, so leading
- * or trailing spaces can be preserved deliberately by quoting them.
+ * Split delimited text into rows of cells (RFC 4180 quoting).  Unquoted
+ * cells are trimmed; quoted cells are kept verbatim.
  */
 function parseDelimitedRows(content, delimiter) {
-  // Strip a BOM (Excel writes one) and normalise CRLF / lone CR to LF, so the
-  // state machine below only ever has to think about one line terminator.
+  // Strip a BOM; normalise line endings to LF.
   content = String(content).replace(/^﻿/, "").replace(/\r\n?/g, "\n");
 
   const rows = [];
@@ -132,16 +96,11 @@ function parseDelimitedRows(content, delimiter) {
   }
   endRow();
 
-  // Drop rows that are entirely empty (trailing newline, blank separator lines).
+  // Drop empty rows.
   return rows.filter((cells) => cells.some((c) => c !== ""));
 }
 
-/**
- * Guess the delimiter from the first row that has content.  A tab anywhere in
- * it means tab-separated; otherwise comma.  Checked on the first row rather
- * than the whole file so that a tab inside one sentence of a .csv cannot flip
- * the whole file to TSV.
- */
+/** Tab in the first non-empty row = tab-separated, otherwise comma. */
 function sniffDelimiter(content) {
   const first = String(content)
     .replace(/^﻿/, "")
@@ -154,13 +113,8 @@ function sniffDelimiter(content) {
 }
 
 /**
- * Column names recognised in a header row, per field.  Compared after
- * lowercasing and removing everything that is not a letter or digit, so
- * "Item ID", "item_id" and "ItemID" are the same name.
- *
- * Single-letter aliases are deliberately absent: a headerless file whose first
- * row starts `01  a  The ancient...` would otherwise look like a header
- * declaring an "a" column.
+ * Header names recognised per field, compared case- and separator-insensitively
+ * ("Item ID" = "item_id" = "ItemID").  No single-letter aliases.
  */
 const STIMULUS_COLUMN_ALIASES = {
   item_id: [
@@ -170,8 +124,7 @@ const STIMULUS_COLUMN_ALIASES = {
     "itemnumber",
     "items",
     "id",
-    // German / Arabic: studies here are run in these languages and a
-    // spreadsheet is usually headed in the language it was written in.
+    // German / Arabic
     "nr",
     "nummer",
     "itemnr",
@@ -180,10 +133,7 @@ const STIMULUS_COLUMN_ALIASES = {
     "رقمالجملة",
     "المعرف",
   ],
-  // The Latin square column.  Its values (a/b/c/d, 1/2/3/4) are the variants of
-  // an item that are counterbalanced across participants.  Called "list"
-  // because that is what it is called in the stimulus spreadsheets this is
-  // written for.
+  // The Latin square column (a/b/c/d or 1/2/3/4).
   list: [
     "list",
     "lists",
@@ -195,9 +145,7 @@ const STIMULUS_COLUMN_ALIASES = {
     "القائمة",
     "نسخة",
   ],
-  // Optional, and a different thing entirely: a descriptive label for what the
-  // variant *is* ("garden-path" / "non-garden-path"), carried through to the
-  // results untouched.  It plays no part in the Latin square.
+  // Optional descriptive label ("garden-path"); not used for the Latin square.
   condition: [
     "condition",
     "cond",
@@ -209,8 +157,7 @@ const STIMULUS_COLUMN_ALIASES = {
     "الشرط",
     "الحالة",
   ],
-  // "Sentence" is the canonical name; "SentenceText" stays accepted so files
-  // written against the older documentation keep working.
+  // "SentenceText" kept for older files.
   sentence: [
     "sentence",
     "sentencetext",
@@ -253,28 +200,15 @@ const STIMULUS_COLUMN_ALIASES = {
 };
 
 function normalizeColumnName(name) {
-  // Strip separators and punctuation, not "everything that is not a-z0-9":
-  // the latter reduces an Arabic or Greek header to the empty string, and a
-  // German one loses its umlauts, so no header written in the language the
-  // study is actually in would ever be recognised.
+  // Remove separators/punctuation only, so non-Latin letters survive.
   return String(name)
     .toLowerCase()
     .replace(/[\s_\-.()\[\]{}:;,#"']/g, "");
 }
 
 /**
- * Decide whether the first row is a header, and return the column index of
- * each field.
- *
- * A row counts as a header only when it names all three *required* fields —
- * ItemID, List and Sentence.  That test has to be by name rather than
- * "the first cell is not a number", because item IDs are allowed to be strings
- * (F01, item_3), so a non-numeric first cell is no longer evidence of a header.
- *
- * A filler file needs no List column (`filler` = true): its header has to
- * name only ItemID and Sentence.
- *
- * Returns null when there is no header, in which case columns are positional.
+ * If the first row names ItemID, List and Sentence (fillers: no List), return
+ * each field's column index; otherwise null (columns are positional).
  */
 function detectHeader(cells, filler) {
   const found = {};
@@ -301,12 +235,7 @@ function detectHeader(cells, filler) {
   return found;
 }
 
-/**
- * A filler file without a header row may still be in the older layout
- * ItemID, List, Sentence, ... (with a label such as "filler" in every row).
- * Its second column is then the same short word in every row, which a
- * sentence column never is.
- */
+/** Headerless filler file in the older layout (same short word in column 2). */
 function hasFillerListColumn(rows) {
   return (
     rows.length > 0 &&
@@ -321,13 +250,7 @@ function hasFillerListColumn(rows) {
   );
 }
 
-/**
- * Item IDs may be numbers or strings.  A numeric-looking ID is returned as a
- * number so that "01" is still 1, exactly as `parseInt` made it before — an ID
- * that changed from 1 to "01" would not match the same item in data collected
- * earlier.
- * Anything else (F01, item_3) is kept as the string it is.
- */
+/** Numeric-looking IDs become numbers ("01" -> 1); others stay strings. */
 function parseItemId(raw) {
   const s = String(raw === undefined || raw === null ? "" : raw).trim();
   if (s === "") return "";
@@ -336,10 +259,7 @@ function parseItemId(raw) {
 
 /**
  * Parse stimulus text into rows of [item_id, condition, sentence, question,
- * answer].  The positional array is kept as the internal representation so
- * that nothing downstream has to change; only the parsing in front of it is
- * new.  Absent optional columns are `undefined`, which is what
- * validateCorrectAnswers() and the trial builder already expect.
+ * answer].  Missing optional columns are `undefined`.
  */
 function parseDelimited(content, delimiter, opts) {
   opts = opts || {};
@@ -350,9 +270,7 @@ function parseDelimited(content, delimiter, opts) {
   const filler = opts.filler === true;
   const header = opts.header === false ? null : detectHeader(rows[0], filler);
   const body = header ? rows.slice(1) : rows;
-  // Without a header: ItemID, List, Sentence, QuestionText, CorrectAnswer --
-  // or, for a filler file, the same without List (unless the file still has
-  // one; see hasFillerListColumn()).
+  // No header: ItemID, List, Sentence, QuestionText, CorrectAnswer (fillers: no List).
   const positions =
     header ||
     (filler && !hasFillerListColumn(body)
@@ -363,15 +281,8 @@ function parseDelimited(content, delimiter, opts) {
     return i === undefined || i < 0 ? undefined : cells[i];
   };
 
-  // Columns the parser does not recognise are carried through rather than
-  // dropped, so a study can ship its own per-item variables (plausibility
-  // norms, region counts, surprisal, item subtype) and have them land in the
-  // results file without a join.  They keep the order they have in the file.
-  //
-  // Only possible with a header row: without one an extra column has no name
-  // to carry.  The header text is sanitised, not because of the character set
-  // (Arabic and German names are fine) but because the CSV writer joins column
-  // names unquoted, so a comma or quote inside one would break the file.
+  // Unrecognised columns (header files only) are carried into the results.
+  // Names are sanitised because the CSV header is written unquoted.
   const recognised = header ? new Set(Object.values(header)) : new Set();
   const extra_columns = [];
   if (header) {
@@ -411,16 +322,13 @@ function parseDelimited(content, delimiter, opts) {
   const out = [];
   body.forEach((cells, n) => {
     const id = parseItemId(at(cells, "item_id"));
-    // Every filler is List 0, whatever (if anything) its file says.
+    // Fillers are always List 0.
     const list_label = filler ? "0" : at(cells, "list");
     const sentence = at(cells, "sentence");
-    // Optional and header-only: there is no positional slot for it, because
-    // the five positional columns are the format this started with.
+    // Header files only.
     const condition = header ? at(cells, "condition") : undefined;
 
-    // A row is usable only with all three required fields.  Anything else is
-    // reported rather than dropped in silence — a header that was not
-    // recognised, or a row split wrongly, would otherwise become a stimulus.
+    // Rows missing a required field are reported, not used.
     if (
       id === "" ||
       !list_label ||
@@ -441,14 +349,11 @@ function parseDelimited(content, delimiter, opts) {
       at(cells, "question"),
       at(cells, "answer"),
     ];
-    // Attached rather than positional, for the same reason as row.extra: the
-    // five-element shape is what every caller indexes into.
+    // A property, so the row keeps its five-element shape.
     if (condition !== undefined && String(condition).trim() !== "") {
       row.condition = String(condition).trim();
     }
-    // Attached as a property, not a sixth element: the five-element positional
-    // shape is what every caller indexes into, and it stays exactly that.
-    // Object key order is insertion order, which is file order here.
+    // A property, so the row keeps its five-element shape; file order.
     if (extra_columns.length > 0) {
       row.extra = {};
       extra_columns.forEach((c) => {
@@ -471,29 +376,15 @@ function parseDelimited(content, delimiter, opts) {
     );
   }
 
-  // The ordered names, so the caller can build the column list without
-  // re-deriving it from the rows (and without losing columns that happen to be
-  // empty on every row).
+  // Column names in file order (including columns empty on every row).
   out.extra_columns = extra_columns.map((c) => c.name);
   return out;
 }
 
 /**
- * Load a stimulus file.
- *
- * `url` may be given with or without an extension.  Without one, .tsv and .csv
- * are tried in that order and the first that exists is used, so a study can
- * ship whichever of the two its authors work in.  The delimiter is then
- * sniffed from the file's own content, so a .csv that is really tab-separated
- * still reads correctly.
- *
- * Options: { optional: true } returns [] instead of throwing when no file is
- * found (used for fillers.*, which not every study has); { filler: true }
- * reads a filler file (no List column needed, every row gets List 0);
- * { delimiter: "," } overrides the sniffing; { header: false } forces
- * positional columns.
- *
- * Returns the parsed rows, with `.source` set to the filename actually used.
+ * Load a stimulus file; without an extension, .tsv then .csv is tried.
+ * Options: optional (return [] if missing), filler, delimiter, header: false.
+ * Returns the rows, with `.source` = the file used.
  */
 function loadStimuli(url, opts) {
   opts = opts || {};
@@ -507,9 +398,7 @@ function loadStimuli(url, opts) {
   let content = null;
   let source = null;
   for (const candidate of candidates) {
-    // Probing for a file that may not be there logs a 404 in the browser
-    // console.  That is the browser's own network log, not an error in the
-    // experiment, and cannot be suppressed from script.
+    // A missing file logs a harmless 404 in the console.
     content = fetchURLContentSync(candidate, { optional: true });
     if (content !== null) {
       source = candidate;
@@ -537,28 +426,15 @@ function loadStimuli(url, opts) {
 
 // ---- 2. Latin square: which list a participant gets ----------------------
 
-/**
- * Sort order for List labels and ItemIDs: numbers numerically (1 < 2 < 10),
- * letters alphabetically (a < b < c).
- */
+/** Sort numbers numerically (2 < 10), letters alphabetically. */
 function compareLabels(a, b) {
-  return a
-    .toString()
-    .localeCompare(b.toString(), undefined, {
-      numeric: true,
-      sensitivity: "base",
-    });
+  return a.toString().localeCompare(b.toString(), undefined, {
+    numeric: true,
+    sensitivity: "base",
+  });
 }
 
-/**
- * Appended to every checkLatinSquare() failure.
- *
- * An unrecognised header row is not skipped: item IDs may be strings and all
- * three of its cells are non-empty, so it parses as a stimulus and then trips
- * whichever balance check it happens to break first — usually the item-count
- * one, not the List label one.  Every message therefore carries the hint,
- * because which of them fires is an accident of the file.
- */
+/** Appended to every checkLatinSquare() error (an unrecognised header is a common cause). */
 function headerHint() {
   return (
     "\n\nIf the first row of the stimulus file is a header, its column names " +
@@ -579,7 +455,7 @@ function headerHint() {
 }
 
 function checkLatinSquare(target_sentences) {
-  // Checks that all items have the same number of sentences:
+  // Same number of sentences per item:
   const countMap = new Map();
   target_sentences.forEach((sentence) => {
     countMap.set(sentence[0], (countMap.get(sentence[0]) || 0) + 1);
@@ -591,7 +467,7 @@ function checkLatinSquare(target_sentences) {
     );
   }
 
-  // Checks that all items have the same List labels:
+  // Same List labels per item:
   const labelsByItem = new Map();
   target_sentences.forEach((sentence) => {
     if (!labelsByItem.has(sentence[0])) {
@@ -601,7 +477,6 @@ function checkLatinSquare(target_sentences) {
   });
   const labelSets = [...labelsByItem.values()];
 
-  // Sort the labels consistently for comparison
   const firstLabelSet = labelSets[0].sort(compareLabels).join(",");
   if (
     !labelSets.every(
@@ -615,7 +490,7 @@ function checkLatinSquare(target_sentences) {
     );
   }
 
-  // Checks that each List label is present only once per item:
+  // Each List label once per item:
   const firstEntry = labelsByItem.values().next().value;
   if (new Set(firstEntry).size < firstEntry.length) {
     throw new Error(
@@ -623,10 +498,7 @@ function checkLatinSquare(target_sentences) {
     );
   }
 
-  // The cyclic assignment below only balances the labels within a list when
-  // the number of items is a multiple of the number of labels.  With 13 items
-  // and 4 labels, for instance, one label appears 4 times per list and the
-  // rest 3 times.
+  // Lists are only balanced if the item count is a multiple of the label count.
   const n_items = labelsByItem.size;
   const n_labels = firstEntry.length;
   if (n_items % n_labels !== 0) {
@@ -636,19 +508,13 @@ function checkLatinSquare(target_sentences) {
     );
   }
 
-  // Return items and the unique sorted List labels
   return [Array.from(labelsByItem.keys()), labelSets[0].sort(compareLabels)];
 }
 
 function latinSquareLists(target_sentences) {
   const [items, labels] = checkLatinSquare(target_sentences);
 
-  // Sort target sentences primarily by ItemID and secondarily by List label.
-  // compareLabels() and not `a[0] - b[0]`: item IDs may be strings (F01,
-  // item_3), and subtracting those yields NaN, which makes the comparator
-  // inconsistent and the list construction below nondeterministic — silently,
-  // because the lists still come out the right size.  compareLabels() is
-  // numeric-aware, so numeric IDs still order 2 before 10.
+  // Sort by ItemID, then List label (compareLabels: IDs may be strings).
   target_sentences.sort((a, b) => {
     if (a[0] !== b[0]) return compareLabels(a[0], b[0]);
     return compareLabels(a[1], b[1]);
@@ -663,10 +529,7 @@ function latinSquareLists(target_sentences) {
   const lists = Array.from({ length: labels.length }, () => []);
   let offset = 0;
 
-  // Use the sorted items to ensure deterministic list generation.  Same reason
-  // as above for not using parseInt(): a string ID gives NaN and the sort stops
-  // being a sort.  Object keys are strings either way, so comparing them as
-  // strings loses nothing.
+  // Sorted items, so the lists are deterministic.
   const sortedItemKeys = Object.keys(d).sort(compareLabels);
 
   sortedItemKeys.forEach((key) => {
@@ -686,21 +549,12 @@ function latinSquareLists(target_sentences) {
 }
 
 /**
- * Ask the server for the next list in rotation, so that participants are
- * distributed evenly over the lists instead of independently at random (which
- * lets list Ns drift apart over a study).  Falls back to random assignment if
- * the endpoint is unavailable, so the experiment still runs under any plain
- * static file server.
- *
+ * Get the next list in rotation from the server (random list if unavailable).
  * Returns { list_name, list_index, n_lists, assignment, stimuli }.
  */
 function assignedLatinSquareList(target_sentences) {
   const lists = latinSquareLists(target_sentences);
-  // Sort explicitly rather than trusting Object.keys(): JavaScript returns
-  // integer-like keys in ascending numeric order regardless of insertion order,
-  // so with numeric labels (1, 2, 3) the key order and the order the lists
-  // were built in are only accidentally the same.  compareLabels is the
-  // same comparator used to build them, and handles both "a"/"b" and "1"/"10".
+  // Sort explicitly; Object.keys() order is unreliable for numeric labels.
   const keys = Object.keys(lists).sort(compareLabels);
 
   let index = null;
@@ -715,7 +569,7 @@ function assignedLatinSquareList(target_sentences) {
       }
     }
   } catch (e) {
-    // Endpoint missing or unreachable; handled below.
+    // Handled below.
   }
 
   const assignment = index === null ? "random_fallback" : "server_rotation";
@@ -727,9 +581,7 @@ function assignedLatinSquareList(target_sentences) {
   }
 
   return {
-    // latinSquareLists() keys its lists by List label, which would put an "a"
-    // in the `list` column right next to an unrelated "c" in the `list_label`
-    // column.  Report a positional name instead so the two cannot be confused.
+    // Name lists by position (L1, L2, ...) so they cannot be confused with List labels.
     list_name: "L" + (index + 1),
     list_key: keys[index],
     list_index: index,
@@ -741,29 +593,13 @@ function assignedLatinSquareList(target_sentences) {
 
 // ---- 3. Comprehension questions ------------------------------------------
 
-/**
- * Notation accepted in the CorrectAnswer column of the stimulus file.  Yes/No,
- * 1/0 and true/false are all in use in stimulus spreadsheets and none is more
- * correct than the others, so all of them are read rather than forcing one.
- * Extend either list to add a notation; entries are matched case-insensitively
- * after trimming.
- */
+/** CorrectAnswer values accepted (case-insensitive). */
 const YES_NO_TOKENS = {
   Yes: ["yes", "y", "1", "true", "t", "ja", "j", "نعم"],
   No: ["no", "n", "0", "false", "f", "nein", "لا"],
 };
 
-/**
- * Map a CorrectAnswer cell onto the canonical "Yes"/"No" the response is
- * recorded as.
- *
- * Returns null for an empty cell (no correct answer defined — the question is
- * an attention probe with nothing to score) *and* for a cell that cannot be
- * read.  The caller has to tell those apart, because the second is a typo in
- * the stimulus file: scored naively it would mark every response to that item
- * wrong and quietly deflate the accuracy of every participant.  Hence
- * validateCorrectAnswers() below.
- */
+/** CorrectAnswer cell -> "Yes"/"No"; null if empty or unreadable. */
 function normalizeYesNo(value) {
   if (value === undefined || value === null) return null;
   const token = String(value).trim().toLowerCase();
@@ -773,14 +609,7 @@ function normalizeYesNo(value) {
   return null;
 }
 
-/**
- * Check the CorrectAnswer column before the session starts and report cells
- * that are filled in but unreadable, so a typo surfaces during piloting rather
- * than as an unexplained dip in accuracy after data collection.
- *
- * @param {Array} stim_list  rows of [item_id, condition, sentence, question, answer]
- * @returns {Array}          the offending rows, empty when the column is clean
- */
+/** Report filled-in but unreadable CorrectAnswer cells; returns those rows. */
 function validateCorrectAnswers(stim_list) {
   const unreadable = [];
   const orphaned = [];
@@ -794,9 +623,7 @@ function validateCorrectAnswers(stim_list) {
     if (normalizeYesNo(raw) === null) {
       unreadable.push({ item_id: stim[0], condition: stim[1], value: raw });
     }
-    // An answer with no question to attach to.  Such a row still gets the
-    // generic question, which has no right answer, so the answer is ignored —
-    // but silently ignoring it would hide a half-finished stimulus file.
+    // Answer without a question: ignored, but reported.
     if (!stim[3] || String(stim[3]).trim() === "") {
       orphaned.push({ item_id: stim[0], condition: stim[1], value: raw });
     }
@@ -829,41 +656,9 @@ function validateCorrectAnswers(stim_list) {
 }
 
 /**
- * Decide which trials are followed by a comprehension question.
- *
- * Asking after every sentence makes the question predictable, and that is paid
- * for in the reading times themselves: a participant who knows a probe is
- * coming reads for the probe.  Probing a random subset keeps attention up
- * without letting the participant anticipate.
- *
- * The subset is drawn *stratified by condition* rather than by an independent
- * coin flip per trial, because the coin flip has two properties you do not
- * want:
- *
- *  - the number of questions differs between participants, so the amount of
- *    attention pressure — and the length of the session — becomes an
- *    uncontrolled subject variable;
- *  - within a participant the questions land unevenly across conditions.  With
- *    three items per condition per list, "three questions in condition a and
- *    none in condition d" is an ordinary draw, and answering a question changes
- *    both the trial it follows and the trial after it.  Randomising *which*
- *    items are probed is the point; letting condition ride along with it is not.
- *
- * Fixing the count per condition and randomising only which items fill it
- * removes both, and leaves the participant just as unable to predict any
- * individual trial.
- *
- * The count per condition is a whole number, so the realised rate is quantised:
- * with three items per condition it can only be 0, 1/3, 2/3 or 1.  Exact
- * balance across conditions is worth more than hitting the requested rate to
- * two decimals, so the rate is what gives — it is reported to the console and
- * written into the data rather than silently rounded away.
- *
- * @param {Array}  stim_list    rows of [item_id, condition, sentence, ...]
- * @param {number} probability  target proportion of trials carrying a question
- * @param {Object} [options]    { condition_index } — where the condition sits
- *                              in a row, default 1
- * @returns {boolean[]}         one flag per row, parallel to stim_list
+ * Which trials get a comprehension question: the same number per condition,
+ * random items.  The achieved rate is rounded per condition and logged.
+ * Returns one boolean per row of stim_list.
  */
 function assignQuestionTrials(stim_list, probability, options) {
   const opts = options || {};
@@ -890,8 +685,7 @@ function assignQuestionTrials(stim_list, probability, options) {
 
   by_condition.forEach((indices) => {
     const k = Math.round(p * indices.length);
-    // Fisher-Yates on a copy: which items are probed is the one thing that is
-    // allowed to differ between participants.
+    // Fisher-Yates shuffle on a copy.
     const shuffled = indices.slice();
     for (let i = shuffled.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
@@ -918,21 +712,9 @@ function assignQuestionTrials(stim_list, probability, options) {
 // ---- 4. Device and reading display ---------------------------------------
 
 /**
- * "mobile" when the participant's main input is a finger (phones, tablets,
- * iPads), otherwise "desktop".  Decided once per session; the result picks
- * how the participant responds (taps or keys) and which texts they see.
- *
- * It asks what the device's *primary* pointer is (`pointer: coarse` = a
- * finger), not what the browser calls itself and not how wide the screen
- * is:
- *   - A touchscreen laptop's primary pointer is its trackpad or mouse, so it
- *     counts as desktop and its touchscreen is never listened to.
- *   - A phone or tablet with a Bluetooth keyboard still counts as mobile:
- *     tapping works, the keyboard is ignored, nobody gets stuck.
- *   - iPads: Safari on an iPad presents itself as a Mac, so any test of the
- *     browser name calls it a computer.  Its pointer is reported as coarse
- *     even with a trackpad attached, which is enough; the touch-point test
- *     is a second line in case that ever changes (real Macs report 0).
+ * "mobile" if the primary pointer is a finger (`pointer: coarse`), else
+ * "desktop".  Touchscreen laptops count as desktop; the touch-point test
+ * catches iPads that report themselves as Macs.
  */
 function detectDevice() {
   const coarse =
@@ -943,33 +725,16 @@ function detectDevice() {
   return coarse || ipad_as_mac ? "mobile" : "desktop";
 }
 
-// Regions:
-//
-// A sentence can group words into a region with curly braces:
-//
-//   the man who {I saw} left
-//
-// gives the units  the · man · who · I saw · left.  A region is shown, hidden
-// and timed as one unit (one keypress, one RT) and is never split across two
-// lines -- PCIbex's "non-breaking region".  Words outside braces are read one
-// by one as usual, and a sentence without braces is read word by word.
-//
-// Braces are the only marker, on purpose: they never occur in ordinary
-// sentences, whereas * / - " and the like do, and treating those as markers
-// would silently cut normal sentences into the wrong units.
+// Regions: "the man who {I saw} left" -> the · man · who · I saw · left.
+// A region is shown and timed as one unit and never split across lines.
 
-/**
- * Split one sentence into the units it is read in.  Whitespace inside a
- * region is collapsed to single spaces; an empty pair `{}` is dropped.
- * Punctuation written straight against a region -- `the {old man}, who` --
- * belongs to that region rather than becoming a unit of its own.
- */
+/** Split a sentence into reading units; punctuation touching a region joins it. */
 function splitRegions(sentence) {
   const text = String(sentence).trim();
   const words = (part) => part.split(/\s+/).filter(Boolean);
   if (!/\{[^{}]*\}/.test(text)) return words(text);
 
-  // Alternates: text outside braces, text inside, outside, inside, ...
+  // Alternates: outside, inside, outside, ...
   const parts = text.split(/\{([^{}]*)\}/);
   const units = [];
   let attach_next = "";
@@ -998,12 +763,7 @@ function splitRegions(sentence) {
   return units;
 }
 
-/**
- * Warn about braces that do not form proper pairs -- `{I saw` without its
- * `}`, or a `{` inside another region.  Such a sentence is still shown, but
- * the stray brace appears on screen as part of a word, which is almost
- * certainly a typo in the stimulus file.
- */
+/** Warn about unpaired or nested braces. */
 function validateRegions(stim_rows) {
   const bad = stim_rows.filter((stim) => {
     const text = String(stim[2]);
@@ -1019,10 +779,7 @@ function validateRegions(stim_rows) {
   }
 }
 
-/**
- * Stop the browser scrolling the page when the participant uses the response
- * keys.  Typing in form fields is left alone so survey trials keep working.
- */
+/** Stop the response keys from scrolling the page (not inside form fields). */
 function preventScrollKeys(keys) {
   const blocked = (
     keys || [" ", "PageUp", "PageDown", "ArrowUp", "ArrowDown", "Home", "End"]
@@ -1049,7 +806,7 @@ function preventScrollKeys(keys) {
   );
 }
 
-// Markdown to HTML converter (third-party package showdown):
+// Markdown to HTML (showdown):
 function md(markdown) {
   var converter = new showdown.Converter();
   return converter.makeHtml(markdown);
@@ -1058,28 +815,10 @@ function md(markdown) {
 // ---- 5. Saving the results -----------------------------------------------
 
 /**
- * POST the results and then show the closing screen.
- *
- * The closing screen is rendered only once the server has confirmed the write.
- * Telling a participant "thank you, you may close the window" before that is
- * worse than showing nothing: they close it, and the session is lost with no
- * sign that anything went wrong.  A failed save therefore says so, asks them
- * to keep the window open, and offers a retry — the data is still in memory,
- * so a second attempt after a dropped connection usually succeeds.
- *
- * Two payloads are sent when a questionnaire was shown: the trials, then the
- * survey row, as separate POSTs distinguished by `?kind=`.  They are sent in
- * that order on purpose.  Reading times cannot be collected again; demographics
- * can be asked again.  Sending the irreplaceable part first means a failure of
- * the second can never put the first at risk, and a retry re-sends only the
- * part that actually failed rather than duplicating what already landed.
- *
- * A server that does not understand `?kind=` is not a problem for the trial
- * POST: `kind=results` is the default there, and an older server simply ignores
- * an unknown query parameter.
- *
- * @param {string} data      the trial CSV to store
- * @param {Object} [options] { title, message, error_title, error_message, survey }
+ * POST the trials, then the survey (if any), and show the closing screen only
+ * after the server confirms.  On failure: keep the window open, offer a retry
+ * that re-sends only what failed.
+ * Options: { title, message, error_title, error_message, survey }
  */
 async function saveData(data, options) {
   const opts = options || {};
@@ -1127,16 +866,11 @@ async function saveData(data, options) {
       const response = await fetch("/store?kind=" + encodeURIComponent(kind), {
         method: "POST",
         cache: "no-cache",
-        // The body is a JS string, which fetch always encodes as UTF-8, and the
-        // server decodes it as UTF-8.  Declaring the charset makes that contract
-        // explicit rather than relying on both ends defaulting the same way — it
-        // is what keeps typed answers in Arabic, German or any other script
-        // intact.
+        // UTF-8 on both ends keeps non-Latin answers intact.
         headers: { "Content-Type": "text/csv; charset=utf-8" },
         body: body,
       });
-      // fetch only rejects on a network-level failure; an HTTP 413 or 500 comes
-      // back as a resolved response and would otherwise be reported as success.
+      // fetch does not reject on HTTP errors; check the status.
       if (!response.ok) {
         return `Server responded ${response.status} ${response.statusText}.`;
       }
@@ -1147,9 +881,7 @@ async function saveData(data, options) {
     }
   };
 
-  // Whether the trial POST has already succeeded, so a retry after a failed
-  // survey POST does not send the reading times a second time and create a
-  // duplicate participant.
+  // So a retry does not send the trials twice.
   let trials_done = false;
 
   const attempt = async () => {
@@ -1179,30 +911,9 @@ async function saveData(data, options) {
 
 // ---- 6. Small utilities: timestamps, time zone, CSV ----------------------
 
-// Timestamps, time zone and CSV assembly: generic utilities, kept here
-// rather than in experiment.js.
-
-// Where the participant is, and what their clock reads there.
-//
-// `new Date().toISOString()` is always UTC -- that is what the trailing Z
-// means -- so a run at 14:48 in Stuttgart is recorded as 12:48Z.  That is the
-// right thing to *store*: UTC is unambiguous, has no DST gap, and orders
-// correctly across participants in different countries.  What it cannot answer
-// on its own is "what time of day was it for this person", which is the
-// question that matters for a time-of-day covariate or for spotting someone
-// who took part at 3am.
-//
-// So both are recorded.  The local form is ISO 8601 with an explicit offset
-// (2026-09-09T14:48:57.850+02:00), which is simultaneously local *and*
-// unambiguous -- unlike a bare local timestamp, it can always be converted
-// back.  The IANA zone name is kept alongside it because the offset alone
-// cannot distinguish zones that share one (+01:00 is Berlin in winter and
-// Lagos all year), and because it is what R, Python and everything else expect
-// as a zone identifier.
-//
-// Note this is the participant's own device clock and its own zone setting.
-// Both can be wrong. The offset is what their machine believes, not a
-// verified location, and nothing here is a geolocation lookup.
+// Times are stored in UTC and also as local time with offset
+// (2026-09-09T14:48:57.850+02:00) plus the IANA zone name.  Both come from
+// the participant's own device settings.
 function localTimestamp(d) {
   const offset_min = -d.getTimezoneOffset(); // minutes east of UTC
   const sign = offset_min >= 0 ? "+" : "-";
@@ -1228,9 +939,7 @@ function localTimestamp(d) {
   );
 }
 
-// "Europe/Berlin", "America/New_York", "Asia/Kolkata".  Supported everywhere
-// that runs jsPsych 8, but guarded anyway: a browser with Intl stripped out
-// would otherwise take the whole experiment down at line one.
+// e.g. "Europe/Berlin"; guarded in case Intl is missing.
 function participantTimeZone() {
   try {
     return Intl.DateTimeFormat().resolvedOptions().timeZone || "NA";
@@ -1239,9 +948,7 @@ function participantTimeZone() {
   }
 }
 
-// One CSV row (or a header + row) from an object, using the same quoting rule
-// as the trial file: strings quoted with doubled inner quotes, numbers and
-// booleans left bare.
+// Header + one CSV row from an object (strings quoted, numbers bare).
 function csvFrom(rows) {
   const headers = Object.keys(rows[0]);
   const line = (row) =>

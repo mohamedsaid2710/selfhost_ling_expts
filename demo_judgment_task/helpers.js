@@ -17,10 +17,8 @@ function fetchURLContentSync(url, optional = false) {
 // Extensions tried, in order, when a stimulus file is named without one.
 const STIMULUS_EXTENSIONS = [".tsv", ".csv"];
 
-// Splits delimited text into rows of cells (same reader as the self-paced
-// reading demo).  A cell may be wrapped in double quotes; then it may
-// contain the delimiter (e.g. a comma inside a sentence in a .csv file),
-// and "" inside it is a literal quote.  Unquoted cells are trimmed.
+// Split delimited text into rows of cells (RFC 4180 quoting).  Unquoted
+// cells are trimmed.
 function parseDelimitedRows(content, delimiter) {
   // Strip a BOM (Excel writes one) and normalise line endings to \n.
   content = String(content).replace(/^﻿/, "").replace(/\r\n?/g, "\n");
@@ -81,9 +79,7 @@ function parseDelimitedRows(content, delimiter) {
   return rows.filter((cells) => cells.some((c) => c !== ""));
 }
 
-// Tab-separated if the first non-empty line contains a tab, otherwise
-// comma-separated.  Decided from the content, not the extension, so a
-// ".csv" that is really tab-separated (a common Excel export) still works.
+// Tab in the first non-empty line = tab-separated, otherwise comma.
 function sniffDelimiter(content) {
   const first = String(content)
     .replace(/^﻿/, "")
@@ -96,26 +92,10 @@ function sniffDelimiter(content) {
     : "\t";
 }
 
-// Columns of a stimulus file, the same as in the self-paced reading demo:
-//
-//   ItemID        required  item number or name (1, F01)
-//   List          required  the Latin square variant (a-d, 1-4)
-//   Sentence      required  the sentence
-//   QuestionText  optional  (not used by this experiment)
-//   Condition     optional  descriptive name of the variant (garden-path);
-//                           recorded with each rating, not used for the
-//                           Latin square
-//
-// Without a header row the columns are read in the order ItemID, List,
-// Sentence, QuestionText.  With a header row they may be in any order and
-// are recognised by name; Condition needs a header row.  Names are compared
-// ignoring case, spaces, underscores and punctuation, so "Item ID",
-// "item_id" and "ItemID" are the same.
-//
-// Fillers: rows with List 0 in the target file are fillers.  The filler
-// file needs no List column: without a header row it is read as ItemID,
-// Sentence, QuestionText; filler IDs may be plain numbers (1, 2, 3, ...),
-// even the same numbers as target items.  Every filler gets List 0.
+// Columns: ItemID, List, Sentence (required); QuestionText, Condition
+// (optional, Condition needs a header).  Header names are matched loosely
+// ("Item ID" = "item_id").  Without a header: ItemID, List, Sentence,
+// QuestionText.  Fillers (List 0 or the filler file) need no List column.
 const STIMULUS_COLUMN_ALIASES = {
   item_id: [
     "itemid",
@@ -181,8 +161,7 @@ const STIMULUS_COLUMN_ALIASES = {
   ],
 };
 
-// Removes separators and punctuation only, so German and Arabic names
-// survive.
+// Remove separators/punctuation only, so non-Latin letters survive.
 function normalizeColumnName(name) {
   return String(name)
     .toLowerCase()
@@ -211,10 +190,7 @@ function detectHeader(cells, filler = false) {
   return found;
 }
 
-// A filler file without a header row may still be in the older layout
-// ItemID, List, Sentence (with a label such as "filler" in every row).  That
-// second column is then the same short word in every row, which a sentence
-// column never is.
+// Headerless filler file in the older layout (same short word in column 2).
 function hasFillerListColumn(rows) {
   return (
     rows.length > 0 &&
@@ -229,19 +205,14 @@ function hasFillerListColumn(rows) {
   );
 }
 
-// Numeric item IDs ("01") become numbers, as before; others (e.g. "F01"
-// for fillers) stay as they are.
+// Numeric item IDs ("01") become numbers; others stay strings.
 function parseItemId(raw) {
   const s = String(raw ?? "").trim();
   return /^-?\d+$/.test(s) ? parseInt(s, 10) : s;
 }
 
-// Loads `name.tsv` or, if there is none, `name.csv` (a name that already
-// ends in .tsv or .csv is used as given).  Returns rows of
-// [item, list, sentence, question, condition]; question and condition are
-// undefined when the file has no such column.  Options:
-//   optional: true  a missing file gives an empty list instead of an error
-//   filler: true    a filler file: no List column needed, every row List 0
+// Load name.tsv or name.csv.  Returns rows of [item, list, sentence,
+// question, condition].  Options: optional (missing file -> []), filler.
 function loadStimuli(name, { optional = false, filler = false } = {}) {
   const has_extension = STIMULUS_EXTENSIONS.some((ext) =>
     name.toLowerCase().endsWith(ext),
@@ -281,9 +252,7 @@ function loadStimuli(name, { optional = false, filler = false } = {}) {
       : String(value).trim();
   };
 
-  // A row without all three required values is an error, not skipped in
-  // silence: it usually means a header that was not recognised or a
-  // wrongly split line, and would otherwise be shown as a sentence.
+  // Rows missing a required value are reported, not used.
   const bad = [];
   const stimuli = [];
   body.forEach((cells, n) => {
@@ -397,11 +366,8 @@ function latinSquareLists(target_sentences) {
   return result;
 }
 
-// Asks the server for the next list in rotation (route /get_list in
-// server.py), so participants are spread evenly over the lists instead
-// of being assigned at random.  If the server has no such route, falls
-// back to a random list and records that in `list_assignment`.
-// Returns { list, list_assignment, stimuli }, with `list` counted from 1.
+// Get the next list in rotation from the server (random if unavailable).
+// Returns { list, list_assignment, stimuli }; `list` counts from 1.
 function assignedLatinSquareList(target_sentences) {
   const lists = latinSquareLists(target_sentences);
   const keys = Object.keys(lists).sort();
@@ -456,10 +422,8 @@ function likertPage(s) {
 
 // Functions for storing the results on the server:
 
-// The survey answers as one CSV row: the participant-level properties
-// passed in `row` (participant_id etc.), then one column per question,
-// named by the questions' `name`.  Survey pages are marked with
-// data: { trial_part: "survey" } in experiment.js.
+// Survey answers as one CSV row: `row` fields, then one column per question
+// (pages marked trial_part: "survey").
 function surveyRow(jsPsych, row) {
   row = { ...row };
   jsPsych.data
@@ -479,10 +443,8 @@ function surveyRow(jsPsych, row) {
   ].join("\n");
 }
 
-// Sends the ratings first, then the survey row.  Ratings first because
-// they are the irreplaceable part: if the survey fails, the ratings are
-// already safe.  On any failure the participant is asked to keep the
-// window open and can retry; a retry does not send the ratings twice.
+// Send the ratings, then the survey.  On failure: retry screen; a retry
+// does not send the ratings twice.
 async function saveData(trials, survey) {
   const target = document.getElementById("jspsych-content");
 

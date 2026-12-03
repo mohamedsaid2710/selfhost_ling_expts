@@ -9,9 +9,8 @@ var jsPsychDomSelfPacedReading = (function (jspsych) {
         type: jspsych.ParameterType.STRING,
         default: undefined,
       },
-      // Optional: the units to present, e.g. multi-word regions.  Each is
-      // shown, hidden and timed as one "word" and never split across lines.
-      // When null the sentence is split at whitespace into single words.
+      // Optional units (e.g. multi-word regions), each timed as one word.
+      // null = split the sentence at whitespace.
       regions: {
         type: jspsych.ParameterType.STRING,
         array: true,
@@ -21,16 +20,12 @@ var jsPsychDomSelfPacedReading = (function (jspsych) {
         type: jspsych.ParameterType.INT,
         default: 2, // 1: masked, 2: cumulative, 3: centered
       },
-      // How the participant moves on to the next word:
-      //   "keyboard" = one of `choices`; touches and clicks do nothing
-      //   "touch"    = a tap anywhere on the screen; keys do nothing
-      // Only one is ever listened to, so a touchscreen laptop cannot be
-      // tapped through and a phone cannot be driven from a keyboard.
+      // "keyboard" (keys in `choices`) or "touch" (tap anywhere); never both.
       input: {
         type: jspsych.ParameterType.STRING,
         default: "keyboard",
       },
-      // The keys that advance (input "keyboard" only).
+      // Keys that advance (keyboard only).
       choices: {
         type: jspsych.ParameterType.KEYS,
         default: [" "],
@@ -54,20 +49,15 @@ var jsPsychDomSelfPacedReading = (function (jspsych) {
       input: {
         type: jspsych.ParameterType.STRING,
       },
-      // The size the sentence was actually rendered at, read back from the
-      // page.  The plugin sets no size itself: it comes from style.css.
+      // Rendered font size, read from the page (set in style.css).
       font_size_px: {
         type: jspsych.ParameterType.FLOAT,
       },
-      // 1 if the sentence wrapped onto more than one line on this
-      // participant's screen, else 0.  Always 0 in mode 3, which only ever
-      // shows one word.
+      // 1 if the sentence wrapped onto several lines; always 0 in mode 3.
       line_break: {
         type: jspsych.ParameterType.INT,
       },
-      // Responses that arrived before the next word had been painted.  These
-      // cannot be responses to that word, so they are not timed; the count is
-      // logged so that key-mashing is visible during data screening.
+      // Presses before the next word was painted (not timed, only counted).
       premature_responses: {
         type: jspsych.ParameterType.INT,
       },
@@ -99,21 +89,14 @@ var jsPsychDomSelfPacedReading = (function (jspsych) {
       let touch_area = null;
       const use_touch = trial.input === "touch";
 
-      // All presentation (font, size, wrapping, masking, underline) lives in
-      // style.css under these classes; the plugin only builds the structure
-      // and moves the region classes.
+      // All styling is in style.css; the plugin only sets classes.
       const container = document.createElement("div");
       container.id = "spr-container";
       container.className = `spr-container spr-mode-${trial.presentation_mode}`;
       display_element.appendChild(container);
 
-      // Each word is an outer span carrying the underline and an inner span
-      // carrying the text, as in Ibex/PCIbex DashedSentence.  A masked word
-      // hides only the inner span (`visibility: hidden`), so it keeps its
-      // width: the line breaks are fixed before the first keypress and never
-      // move during the trial, and hidden text cannot be revealed by
-      // selecting it.  The separators are ordinary spaces, so the browser
-      // wraps between words, never inside one.
+      // Outer span = underline, inner span = text.  Masking hides only the
+      // inner span, so words keep their width and line breaks never move.
       const word_elements = [];
       words.forEach((word, index) => {
         const word_span = document.createElement("span");
@@ -131,12 +114,9 @@ var jsPsychDomSelfPacedReading = (function (jspsych) {
         }
       });
 
-      // Read back what was rendered.  Layout is complete as soon as these are
-      // read (the font was loaded before the experiment started), and masking
-      // does not change it, so this is the layout the participant reads.
+      // Measure the rendered layout (masking does not change it).
       const font_size = parseFloat(getComputedStyle(container).fontSize);
-      // Mode 3 removes every non-current word from the layout, so only one
-      // word is ever on screen and nothing can wrap.
+      // Mode 3 shows one word, so it never wraps.
       const line_break =
         trial.presentation_mode === 3
           ? 0
@@ -156,12 +136,8 @@ var jsPsychDomSelfPacedReading = (function (jspsych) {
         });
       };
 
-      // Start the clock in the frame in which the new word is actually on
-      // screen, not when its class is changed.  The first rAF callback runs
-      // before the pending frame is painted, the second runs after it, so the
-      // second is the earliest moment the participant could have seen the word.
-      // Re-enabling input here also replaces the old fixed-millisecond
-      // debounce: input is refused exactly while nothing new is visible.
+      // Start timing (and accept input) after the frame showing the new word
+      // is painted: the second requestAnimationFrame callback.
       const arm_input = () => {
         requestAnimationFrame(() =>
           requestAnimationFrame(() => {
@@ -203,8 +179,7 @@ var jsPsychDomSelfPacedReading = (function (jspsych) {
         }
         accepting_input = false;
 
-        // The very first press reveals word 0 and is therefore not a reading
-        // time; from then on each press times the word it replaces.
+        // The first press only reveals word 0; later presses time the word shown.
         if (current_word_index >= 0) {
           rts.push(Math.round(performance.now() - start_time));
         }
@@ -219,8 +194,7 @@ var jsPsychDomSelfPacedReading = (function (jspsych) {
         }
       };
 
-      // Stop the browser acting on the response keys (space scrolls the page,
-      // which would move the text out from under the participant mid-trial).
+      // Stop the response keys from scrolling the page.
       const suppress_key_defaults = (event) => {
         if (!Array.isArray(trial.choices)) return;
         const key = event.key.toLowerCase();
@@ -230,14 +204,8 @@ var jsPsychDomSelfPacedReading = (function (jspsych) {
       };
       document.addEventListener("keydown", suppress_key_defaults, true);
 
-      // Touch: an invisible layer over the whole screen (.spr-touch-area in
-      // style.css) takes the taps, so a tap anywhere advances and none can
-      // land on the page underneath.  One pointerdown covers finger, pen and
-      // mouse.  iOS 12 and older have no pointer events; registering only
-      // pointerdown there would leave the trial with no listener and no
-      // error, so they get touchstart/mousedown instead.  If both fire for
-      // one tap, the second arrives before the next paint and is counted as
-      // premature, not as a word.
+      // Touch: an invisible full-screen layer takes the taps.  pointerdown,
+      // or touchstart/mousedown on old iOS without pointer events.
       const touch_events = window.PointerEvent
         ? ["pointerdown"]
         : ["touchstart", "mousedown"];
@@ -246,7 +214,7 @@ var jsPsychDomSelfPacedReading = (function (jspsych) {
         advance();
       };
 
-      // Initial state: all masked/hidden
+      // Initial state: all masked
       update_display();
       arm_input();
 

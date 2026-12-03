@@ -1,6 +1,5 @@
 
-# Start, stop and test the experiment server.  Run from inside the experiment
-# folder, because server.py serves the files of the directory it is started in.
+# Start, stop and test the experiment server.  Run inside the experiment folder.
 #
 #   make test    run in the foreground; Ctrl-C stops it
 #   make start   run in the background (log: nohup.out, process id: nohup.pid)
@@ -14,8 +13,7 @@
 
 .PHONY: start stop test ready install uninstall
 
-# server.py may sit in this folder (a single experiment folder uploaded on its
-# own) or one level up (the whole repository); this folder wins if both exist.
+# server.py: this folder first, else one level up.
 SERVER := $(abspath $(firstword $(wildcard server.py ../server.py)))
 
 # ---- Which Python runs the server -----------------------------------------
@@ -27,16 +25,14 @@ SERVER := $(abspath $(firstword $(wildcard server.py ../server.py)))
 #   python3  the system python3, whatever else is installed
 #            (e.g. with apt's python3-bottle and python3-gevent)
 #
-# Set your preference here, in the environment, or for one call:
-#   make start RUNNER=python3
+# Set here, in the environment, or per call: make start RUNNER=python3
 RUNNER ?= auto
 
 ifeq ($(filter $(RUNNER),auto uv python3),)
   $(error RUNNER must be auto, uv or python3, not '$(RUNNER)')
 endif
 
-# The interpreter of a venv must be called by its venv path: resolving the
-# symlink would drop the venv and with it bottle and gevent.
+# Call a venv's python by its venv path (resolving the symlink loses the venv).
 VENV_PYTHON   := $(firstword $(abspath $(wildcard .venv/bin/python3 ../.venv/bin/python3)))
 SYSTEM_PYTHON := $(shell command -v python3 2>/dev/null)
 UV            := $(shell command -v uv 2>/dev/null)
@@ -56,18 +52,14 @@ else
   PYTHON3 := $(SYSTEM_PYTHON)
 endif
 
-# uv only provides the environment; the server itself is always started as
-# "python3 server.py", so that nohup.pid holds the server's own process id.
+# uv only provides the environment; the server runs as "python3 server.py".
 
-# Allow binding port 80/443 without root; asks for sudo only the first time.
-# setcap only works on the real binary, so the symlink is resolved for it.
+# Allow ports 80/443 without root (sudo only the first time; real binary).
 SETCAP = real=$$(readlink -f $(PYTHON3)); PATH="$$PATH:/usr/sbin:/sbin"; \
   getcap "$$real" | grep -q cap_net_bind_service || sudo setcap CAP_NET_BIND_SERVICE=+eip "$$real"
 
-# Stop the server named in nohup.pid -- but only if that process really is
-# server.py.  After a reboot or a crash the file is left behind, and its
-# number may by then belong to an unrelated process, which must not be killed.
-# The file is removed either way.  Sets $stopped to yes or no.
+# Stop the process in nohup.pid only if it is server.py (a stale pid may be
+# another process).  Removes the file.  Sets $stopped to yes or no.
 STOP = stopped=no; \
   if [ -f nohup.pid ]; then \
     pid=$$(cat nohup.pid); \
@@ -79,15 +71,11 @@ STOP = stopped=no; \
 
 # ---- System service (make install / make uninstall) -----------------------
 #
-# One fixed name, not one per experiment: only one server can listen on port
-# 80/443, so installing a second experiment replaces the first instead of
-# leaving two services fighting over the port.
+# One fixed name: only one server can use port 80/443.
 SERVICE   := ling-experiment
 UNIT_FILE := /etc/systemd/system/$(SERVICE).service
 
-# The service runs as the user who installs it, from this folder, with the
-# same Python and server.py as `make start`, and writes to the same log.
-# AmbientCapabilities lets it bind port 80/443 without being root.
+# Runs as the installing user, from this folder, like `make start`.
 define UNIT
 [Unit]
 Description=Experiment server ($(CURDIR))

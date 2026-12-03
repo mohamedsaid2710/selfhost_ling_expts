@@ -47,13 +47,8 @@ def ensure_data_dir():
 
 def no_store(result):
     """
-    Mark a response as uncacheable.  Participants must never be served a stale
-    copy of the experiment after a mid-study fix, and it saves a hard refresh
-    on every edit during development.
-
-    static_file() returns its own HTTPResponse, which bottle sends instead of
-    the thread-local `response`, so the header has to be set on the returned
-    object rather than on `response`.
+    Mark a response as uncacheable, so participants never get a stale copy.
+    Set on the returned object: static_file() returns its own HTTPResponse.
     """
     setter = getattr(result, 'set_header', None)
     if setter is not None:
@@ -65,10 +60,7 @@ def no_store(result):
 
 @route('/')
 def serve_index():
-    """
-    Serves the primary entry point.
-    Prioritizes 'experiment.html' or 'index.html' in the current working directory.
-    """
+    """Serve experiment.html or index.html."""
     for filename in ["experiment.html", "index.html"]:
         if os.path.exists(filename):
             logging.info(f"Serving entry point: {filename}")
@@ -76,20 +68,9 @@ def serve_index():
     return HTTPError(404, "No experiment.html or index.html found in the current directory.")
 
 
-# data/list_counter.txt holds the rotation position and, per list, how many
-# participants started it and how many completed it, in a form that can be
-# read directly:
-#
-#   next_participant 7
-#
-#   list  started  completed
-#   1           2          2
-#   2           2          1
-#   ...
-#
-# Lines starting with # are explanations, rewritten on every update.  A file
-# from an older version of this server holds a bare number (the rotation
-# position) and is read as such, so a running study continues where it was.
+# data/list_counter.txt: the rotation position and, per list, how many
+# participants started and completed it.  An old file holding a bare number
+# is still read.
 LIST_COUNTER_NOTES = (
     "# Latin square lists, kept up to date by server.py.  Do not edit while\n"
     "# the experiment is running.\n"
@@ -141,10 +122,8 @@ def write_list_counter(f, state):
 
 def update_list_counter(update):
     """
-    Read list_counter.txt, apply update(state), write it back, and return
-    what update() returned.  The whole read-modify-write runs under an
-    exclusive lock, because gevent may switch greenlets on any file I/O and
-    two participants arriving at the same moment must not get the same list.
+    Read list_counter.txt, apply update(state), write it back and return
+    update()'s result, all under an exclusive lock.
     """
     ensure_data_dir()
     fd = os.open(LIST_COUNTER, os.O_RDWR | os.O_CREAT, 0o644)
@@ -161,9 +140,8 @@ def update_list_counter(update):
 
 def list_of_submission(content):
     """
-    The Latin square list (1, 2, ...) a results file belongs to, read from
-    its `list` column: 3 in the judgment demo, "L3" in the self-paced reading
-    demo, where fillers carry 0.  None if the file has no such column.
+    The list number (1, 2, ...) from a results file's `list` column (3 or
+    "L3"; fillers are 0).  None if there is no such column.
     """
     try:
         for row in csv.DictReader(io.StringIO(content)):
@@ -177,12 +155,7 @@ def list_of_submission(content):
 
 @route('/get_list')
 def get_list():
-    """
-    Hand out Latin square lists in rotation: participant k receives list
-    k mod n.  Assigning lists independently at random lets the list Ns drift
-    apart over a study; rotating keeps them within one participant of each
-    other.  Returns the list index counted from 0.
-    """
+    """Participant k gets list k mod n.  Returns the index counted from 0."""
     try:
         n_lists = int(request.query.get('n', 4))
     except (TypeError, ValueError):
@@ -203,34 +176,16 @@ def get_list():
     return str(assigned)
 
 
-# Data layout, the same as on exphost:
-#
-#   data/results_<uuid>.csv   one file per participant, trials only, written
-#                             once and never touched again.  Reading times are
-#                             the irreplaceable part of a session, so a failed
-#                             or interrupted write can cost at most one
-#                             participant's data, and withdrawing a participant
-#                             means deleting one file.
-#   data/survey.csv           the questionnaire, one row per participant in one
-#                             shared table, linked to the trial files by
-#                             participant_id.
+# data/results_<uuid>.csv: one file per participant (trials).
+# data/survey.csv: one row per participant, linked by participant_id.
 SURVEY_FILE = os.path.join(DATA_DIR, "survey.csv")
 
 
 def append_survey(content):
     """
-    Append one participant's questionnaire row to data/survey.csv.
-
-    Parsed with the csv module, never split by line: the questionnaire ends
-    with a free-text comments box, and a participant who presses Enter in it
-    sends a newline *inside* a quoted field.  Splitting by line cut that row in
-    two and left survey.csv with rows that do not match the header.
-
-    The header is written only when the file is new.  Locked with an exclusive
-    flock, because gevent switches greenlets on any file I/O and two
-    participants finishing at the same moment would otherwise interleave
-    mid-line.  fsync before returning, because the 200 that follows is a
-    promise that the row is on disk.
+    Append one questionnaire row to data/survey.csv (header only if new).
+    Parsed with the csv module (answers may contain newlines), locked, and
+    fsynced before the reply.
     """
     parsed = [r for r in csv.reader(io.StringIO(content)) if any(c.strip() for c in r)]
     if len(parsed) < 2:
@@ -242,10 +197,7 @@ def append_survey(content):
     with os.fdopen(fd, "r+", encoding="utf-8") as f:
         fcntl.flock(f, fcntl.LOCK_EX)
         try:
-            # LF line endings to match the rest of the file (csv.writer
-            # defaults to CRLF).  QUOTE_ALL because the experiment quotes every
-            # field it sends; an answer with deliberate leading or trailing
-            # spaces written back unquoted would be trimmed by R's readers.
+            # LF endings; quote every field like the experiment does.
             w = csv.writer(f, lineterminator="\n", quoting=csv.QUOTE_ALL)
             f.seek(0, os.SEEK_END)
             if f.tell() == 0:
@@ -259,13 +211,7 @@ def append_survey(content):
 
 
 def write_results(content):
-    """
-    Write one participant's trials to a new data/results_<uuid>.csv.
-
-    Stored exactly as received.  A random uuid4 name means two participants
-    can never write to the same file, so no lock is needed.  fsync before
-    returning, for the same reason as append_survey().  Returns the path.
-    """
+    """Write the trials, as received, to a new data/results_<uuid>.csv (fsynced)."""
     ensure_data_dir()
     path = os.path.join(DATA_DIR, f"results_{uuid.uuid4()}.csv")
     with open(path, "w", encoding="utf-8") as f:
@@ -277,29 +223,19 @@ def write_results(content):
 
 @route('/store', method="POST")
 def store_data():
-    """
-    Captures experimental results: trials to a new data/results_<uuid>.csv,
-    the questionnaire (?kind=survey) as one row of data/survey.csv.
-    """
+    """Store trials (default) or the questionnaire (?kind=survey)."""
     try:
         body = request.body
         raw = body.read(MAX_DATA)
 
-        # Check the size limit *before* decoding.  MAX_DATA counts bytes, and a
-        # character outside ASCII takes several of them, so an oversized
-        # payload can be cut in the middle of one.  Decoding first turned that
-        # into a misleading "invalid encoding" 400 instead of the 413 it is —
-        # and only for participants writing in a non-Latin script.
+        # Check the size (in bytes) before decoding.
         if len(body.read(1)) != 0:
             logging.error("Rejected data: Payload exceeds 5MB limit.")
             raise HTTPError(413, "Payload too large.")
 
         content = raw.decode('utf-8')
 
-        # `results` (default) or `survey`.  Whitelisted rather than used as a
-        # filename component: anything taken from the query string and put in a
-        # path is a traversal waiting to happen, and an unknown value is a
-        # mistake worth reporting rather than silently treating as results.
+        # Whitelisted: `results` (default) or `survey`.
         kind = request.query.get('kind', 'results')
         if kind not in ('results', 'survey'):
             raise HTTPError(400, "Unknown kind; expected 'results' or 'survey'.")
@@ -312,9 +248,7 @@ def store_data():
         path = write_results(content)
         logging.info("Wrote a participant's trials to %s", path)
 
-        # Count the completion in list_counter.txt.  Only after the data is
-        # safely on disk, and a failure here is logged but never reported to
-        # the participant: the count is a convenience, the data is not.
+        # Count the completion (after the data is saved; failures only logged).
         list_no = list_of_submission(content)
         if list_no is not None:
             try:
@@ -338,32 +272,14 @@ def store_data():
 # Registered last: this catch-all must not shadow the specific routes above.
 @route('/<filename:path>')
 def serve_assets(filename):
-    """
-    Serves static assets (JS, CSS, stimuli, etc.).
-    Includes a security check for allowed file extensions.
-    """
-    # The results directory is never servable.  `.csv` has to stay in the
-    # allowlist below because loadStimuli() supports .csv stimulus files, but
-    # that same entry made every participant's data downloadable at
-    # /data/results_<uuid>.csv.  There is no directory listing, so this was
-    # only obscurity — and filenames written by older versions of this server
-    # were short enough to guess.  Nothing under data/ is ever a page asset, so
-    # reject the whole directory rather than trying to pattern-match results
-    # files.
-    #
-    # normpath collapses "./data", "data//x" and similar spellings onto the
-    # same first component; casefold because a stray "Data/" would otherwise
-    # slip through on a case-insensitive filesystem.  Traversal out of the
-    # directory ("../etc/passwd") is already refused by static_file's own root
-    # check, which is what the extension allowlist below falls through to.
+    """Serve static files with an allowed extension."""
+    # Never serve data/ (participants' results).  normpath + casefold catch
+    # "./data", "Data/" etc.; static_file() itself refuses "../".
     first_component = os.path.normpath(filename).lstrip(os.sep).split(os.sep)[0]
     if first_component.casefold() == DATA_DIR.casefold():
         logging.warning(f"Blocked access to the results directory: {filename}")
         return HTTPError(403, "Access denied.")
 
-    # The experiment itself needs no '.txt' (stimuli are .tsv or .csv); the
-    # entry is harmless, since data/ is rejected above before any extension is
-    # considered.
     allowed_exts = ('.js', '.tsv', '.png', '.css', '.html', '.json', '.csv', '.txt', '.woff2', '.woff', '.ttf', '.svg')
     if any(filename.lower().endswith(ext) for ext in allowed_exts):
         return no_store(static_file(filename, root='.'))
@@ -373,22 +289,12 @@ def serve_assets(filename):
 
 
 def announce(scheme, port):
-    """
-    Print the address the experiment is actually reachable at, as an OSC 8
-    terminal hyperlink so it can be clicked instead of retyped.
-
-    Bottle's own banner advertises the *bind* address ("Listening on
-    http://0.0.0.0:80/").  0.0.0.0 means "every interface", not a browsable
-    host: handing it to a browser gives an invalid target, so that line is not
-    a usable link.  The default port is left out of the URL for the same
-    reason a browser hides it.
-    """
+    """Print the browsable address (as a clickable link where supported)."""
     url = f"{scheme}://localhost/"
     if port not in (80, 443):
         url = f"{scheme}://localhost:{port}/"
 
-    # OSC 8 is understood by VTE-based terminals (Ptyxis); everywhere else, and
-    # when the output is redirected to a log file, fall back to the bare URL.
+    # Plain URL when not printing to a terminal.
     if sys.stdout.isatty():
         url = f"\033]8;;{url}\033\\{url}\033]8;;\033\\"
 
@@ -396,9 +302,7 @@ def announce(scheme, port):
 
 
 def start_server():
-    """
-    Detects SSL certificates and launches the appropriate HTTP or HTTPS server.
-    """
+    """Start HTTPS if certificates exist, otherwise HTTP."""
     host = '0.0.0.0'
     cert_file = "cert.pem"
     key_file = "key.pem"
