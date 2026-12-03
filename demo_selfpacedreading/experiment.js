@@ -1,4 +1,3 @@
-
 // This experiment loosely replicates Gibson & Thomas (1999).
 
 // =========================================================================
@@ -36,10 +35,10 @@ const STIMULUS_FILE = "target_sentences";
 const FILLER_FILE = "fillers";
 
 // Reading
-const SPR_PRESENTATION_MODE = 1;  // 1 = moving window, 2 = cumulative,
+const SPR_PRESENTATION_MODE = 2; // 1 = moving window, 2 = cumulative,
 // 3 = one word at a time in the centre.  Computers only: phones and tablets
 // always use mode 3.
-const ADVANCE_KEY = " ";          // key that shows the next word (" " = space bar)
+const ADVANCE_KEY = " "; // key that shows the next word (" " = space bar)
 
 // Comprehension questions
 // Share of sentences followed by a question: 0 = never, 1 = after every one.
@@ -57,8 +56,8 @@ const GLOBAL_QUESTION_TEXT = "Was this sentence comprehensible?";
 //   "yesno" = press KEY_YES or KEY_NO; scored against the CorrectAnswer column
 //   "text"  = type an answer; saved as typed, never scored automatically
 const QUESTION_RESPONSE_TYPE = "yesno";
-const KEY_YES = "j";              // the instructions and on-screen labels
-const KEY_NO = "f";               // are generated from these two
+const KEY_YES = "j"; // the instructions and on-screen labels
+const KEY_NO = "f"; // are generated from these two
 
 // Devices
 // Which devices may take part: "desktop" = computers and laptops (keyboard),
@@ -78,8 +77,11 @@ const SURVEY_ENABLED = true;
 // practice rows carry item_id 0 and list_label "practice" in the results.
 const PRACTICE_ITEMS = [
   { sentence: "The cat sat on the mat.", question: "Was the cat on the mat?" },
-  { sentence: "The weather is very nice today.", question: "Is it raining today?" },
-  { sentence: "Apples grow on trees." }
+  {
+    sentence: "The weather is very nice today.",
+    question: "Is it raining today?",
+  },
+  { sentence: "Apples grow on trees." },
 ];
 
 // ---- Texts shown on screen -----------------------------------------------
@@ -93,14 +95,18 @@ const PRACTICE_ITEMS = [
 // change one.
 
 // Filled in from the settings above; nothing to change here.
-const KEYS_USED = QUESTION_RESPONSE_TYPE === "text" ? "" :
-  ` (Space, ${KEY_NO.toUpperCase()}, ${KEY_YES.toUpperCase()})`;
-const HOW_TO_ANSWER_DESKTOP = QUESTION_RESPONSE_TYPE === "text"
-  ? `- Type your answer into the box and press Enter, or use the Continue button.`
-  : `- To answer "Yes", press **${KEY_YES.toUpperCase()}**.\n- To answer "No", press **${KEY_NO.toUpperCase()}**.`;
-const HOW_TO_ANSWER_MOBILE = QUESTION_RESPONSE_TYPE === "text"
-  ? `- Type your answer into the box, then tap **Continue**.`
-  : `- To answer, tap **Yes** or **No**.`;
+const KEYS_USED =
+  QUESTION_RESPONSE_TYPE === "text"
+    ? ""
+    : ` (Space, ${KEY_NO.toUpperCase()}, ${KEY_YES.toUpperCase()})`;
+const HOW_TO_ANSWER_DESKTOP =
+  QUESTION_RESPONSE_TYPE === "text"
+    ? `- Type your answer into the box and press Enter, or use the Continue button.`
+    : `- To answer "Yes", press **${KEY_YES.toUpperCase()}**.\n- To answer "No", press **${KEY_NO.toUpperCase()}**.`;
+const HOW_TO_ANSWER_MOBILE =
+  QUESTION_RESPONSE_TYPE === "text"
+    ? `- Type your answer into the box, then tap **Continue**.`
+    : `- To answer, tap **Yes** or **No**.`;
 
 // About the study: shown on the first screen on every device.
 const STUDY_INFO = `This survey is **conducted** by STUDENT X as part of a project at the Institute of Linguistics of the University of Stuttgart. The study's purpose is to advance our understanding of human language.
@@ -140,7 +146,7 @@ Press the space bar to begin.`,
   // Last screen before the results are sent.
   finish: `You're done. Thank you!
 
-Press the space bar to send us the results. Please wait for the confirmation before closing the window.`
+Press the space bar to send us the results. Please wait for the confirmation before closing the window.`,
 };
 
 // ---- On a phone or tablet: everything is answered by tapping ----
@@ -171,7 +177,7 @@ We will start with a few **practice trials**, where a question follows every sen
   finish: `You're done. Thank you!
 
 Tap the button below to send us the results. Please wait for the confirmation before closing the window.`,
-  finish_button: "Send my results"
+  finish_button: "Send my results",
 };
 
 // Shown once the results have been saved -- the very last thing participants
@@ -188,7 +194,6 @@ const WRONG_DEVICE_TEXT = `
   <h1>Please use a different device</h1>
   <p>This study cannot be done on this device. Please open the same link on
      a computer with a keyboard.</p>`;
-
 
 // ---- Questionnaire (only if SURVEY_ENABLED) -----------------------------
 // Shown after the reading task.  Every field's `name` becomes a column in
@@ -277,23 +282,28 @@ async function runExperiment() {
     let study = null;
     const jsPsych = initJsPsych({
       show_progress_bar: true,
-      on_finish: () => finishSession(jsPsych, session, study)
+      on_finish: () => finishSession(jsPsych, session, study),
     });
 
     // Keep the browser from scrolling the page when the response keys are used:
     preventScrollKeys([ADVANCE_KEY]);
 
     const files = loadStimulusFiles();
-    const list = drawParticipantList(jsPsych, files.target_sentences, files.fillers);
+    const list = drawParticipantList(
+      jsPsych,
+      files.target_sentences,
+      files.fillers,
+    );
     study = {
-      ...files, ...list, practice_stimuli: practiceStimuli(),
-      device: session.device
+      ...files,
+      ...list,
+      practice_stimuli: practiceStimuli(),
+      device: session.device,
     };
 
     await loadExperimentFont();
 
     jsPsych.run(buildTimeline(study));
-
   } catch (e) {
     console.error(e);
     document.body.innerHTML = `<div class="load-error">
@@ -316,7 +326,7 @@ function startSession() {
     start_perf: performance.now(),
     // "desktop" (keyboard) or "mobile" (touch) -- see detectDevice() in
     // helpers.js.  Fixed for the whole session.
-    device: detectDevice()
+    device: detectDevice(),
   };
 }
 
@@ -341,7 +351,9 @@ function loadStimulusFiles() {
   // authors work in.
   const all_rows = loadStimuli(STIMULUS_FILE);
   if (!all_rows || all_rows.length === 0) {
-    throw new Error(`Could not load ${STIMULUS_FILE}(.tsv|.csv) or it is empty.`);
+    throw new Error(
+      `Could not load ${STIMULUS_FILE}(.tsv|.csv) or it is empty.`,
+    );
   }
 
   // Fillers are optional.  They come from either place, or both:
@@ -357,13 +369,18 @@ function loadStimulusFiles() {
   // list_label 0), meaning "belongs to no list"; target rows carry L1...Ln.
   // A filler and a target with the same ItemID are therefore told apart by
   // `list`.
-  const target_sentences = all_rows.filter(row => row[1] !== "0");
+  const target_sentences = all_rows.filter((row) => row[1] !== "0");
   target_sentences.extra_columns = all_rows.extra_columns;
   if (target_sentences.length === 0) {
-    throw new Error(`${STIMULUS_FILE}: no target sentences (every row has List 0).`);
+    throw new Error(
+      `${STIMULUS_FILE}: no target sentences (every row has List 0).`,
+    );
   }
-  const filler_file = loadStimuli(FILLER_FILE, { optional: true, filler: true });
-  const fillers = [...all_rows.filter(row => row[1] === "0"), ...filler_file];
+  const filler_file = loadStimuli(FILLER_FILE, {
+    optional: true,
+    filler: true,
+  });
+  const fillers = [...all_rows.filter((row) => row[1] === "0"), ...filler_file];
   fillers.extra_columns = filler_file.extra_columns;
   // Identity, not a column: the rows keep the same five-element shape as the
   // targets, and a Set survives the shuffle below that mixes the two together.
@@ -378,20 +395,24 @@ function loadStimulusFiles() {
   const stim_extra_columns = [
     ...(target_sentences.extra_columns || []),
     ...(fillers.extra_columns || []).filter(
-      n => !(target_sentences.extra_columns || []).includes(n))
+      (n) => !(target_sentences.extra_columns || []).includes(n),
+    ),
   ];
   // One row's worth of extras, every column present so the CSV stays
   // rectangular: a row from a file without that column, and every practice
   // row, gets NA rather than a ragged line.
-  const stimExtras = trial => {
+  const stimExtras = (trial) => {
     const out = {};
-    stim_extra_columns.forEach(name => {
-      out["stim_" + name] = (trial.stim_extra && trial.stim_extra[name]) ?? "NA";
+    stim_extra_columns.forEach((name) => {
+      out["stim_" + name] =
+        (trial.stim_extra && trial.stim_extra[name]) ?? "NA";
     });
     return out;
   };
   if (fillers.length > 0) {
-    console.info(`${fillers.length} filler sentences loaded (List 0); shown to every participant.`);
+    console.info(
+      `${fillers.length} filler sentences loaded (List 0); shown to every participant.`,
+    );
   }
 
   return { target_sentences, fillers, filler_rows, stimExtras };
@@ -408,7 +429,10 @@ function drawParticipantList(jsPsych, target_sentences, fillers) {
   }
   // Fillers go in before the shuffle, so they are interleaved with the
   // targets rather than blocked at one end.
-  const stimuli = jsPsych.randomization.shuffle([...assignment.stimuli, ...fillers]);
+  const stimuli = jsPsych.randomization.shuffle([
+    ...assignment.stimuli,
+    ...fillers,
+  ]);
 
   return { assignment, stimuli };
 }
@@ -417,10 +441,11 @@ function practiceStimuli() {
   // Practice items (PRACTICE_ITEMS above) in the same row shape as the
   // stimulus file: [ItemID, List, Sentence, QuestionText].  Item 0 and the
   // label "practice" mark them in the results.
-  return PRACTICE_ITEMS.map(item =>
+  return PRACTICE_ITEMS.map((item) =>
     item.question === undefined
       ? [0, "practice", item.sentence]
-      : [0, "practice", item.sentence, item.question]);
+      : [0, "practice", item.sentence, item.question],
+  );
 }
 
 async function loadExperimentFont() {
@@ -431,16 +456,22 @@ async function loadExperimentFont() {
   // fixed in style.css (--spr-font-size).
   if (document.fonts) {
     const family = getComputedStyle(document.documentElement)
-      .getPropertyValue('--spr-font-family').trim();
+      .getPropertyValue("--spr-font-family")
+      .trim();
     try {
-      await Promise.all(['400', '700', 'italic 400'].map(face =>
-        document.fonts.load(`${face} 16px ${family}`)));
+      await Promise.all(
+        ["400", "700", "italic 400"].map((face) =>
+          document.fonts.load(`${face} 16px ${family}`),
+        ),
+      );
     } catch (err) {
-      console.warn('Experiment font failed to load:', err);
+      console.warn("Experiment font failed to load:", err);
     }
     if (!document.fonts.check(`16px ${family}`)) {
-      console.warn(`Experiment font (${family}) is not available; ` +
-        `the browser is using a fallback font.`);
+      console.warn(
+        `Experiment font (${family}) is not available; ` +
+          `the browser is using a fallback font.`,
+      );
     }
   }
 }
@@ -451,17 +482,18 @@ function buildTimeline(study) {
   const device = study.device;
   // One screen of text: on a computer it waits for the space bar, on a phone
   // or tablet for a tap on its button (see DESKTOP_TEXTS / MOBILE_TEXTS).
-  const textScreen = name => device === "mobile"
-    ? {
-      type: jsPsychHtmlButtonResponse,
-      stimulus: md(MOBILE_TEXTS[name]),
-      choices: [MOBILE_TEXTS[name + "_button"]]
-    }
-    : {
-      type: jsPsychHtmlKeyboardResponse,
-      stimulus: md(DESKTOP_TEXTS[name]),
-      choices: [" "]
-    };
+  const textScreen = (name) =>
+    device === "mobile"
+      ? {
+          type: jsPsychHtmlButtonResponse,
+          stimulus: md(MOBILE_TEXTS[name]),
+          choices: [MOBILE_TEXTS[name + "_button"]],
+        }
+      : {
+          type: jsPsychHtmlKeyboardResponse,
+          stimulus: md(DESKTOP_TEXTS[name]),
+          choices: [" "],
+        };
 
   // Structure of experiment:
   let pages = [];
@@ -469,11 +501,25 @@ function buildTimeline(study) {
   pages.push(textScreen("welcome"));
   pages.push(textScreen("instructions"));
 
-  addSentenceTrials(pages, study.practice_stimuli, true, PRACTICE_QUESTION_PROBABILITY, study.filler_rows, device);
+  addSentenceTrials(
+    pages,
+    study.practice_stimuli,
+    true,
+    PRACTICE_QUESTION_PROBABILITY,
+    study.filler_rows,
+    device,
+  );
 
   pages.push(textScreen("break"));
 
-  addSentenceTrials(pages, study.stimuli, false, QUESTION_PROBABILITY, study.filler_rows, device);
+  addSentenceTrials(
+    pages,
+    study.stimuli,
+    false,
+    QUESTION_PROBABILITY,
+    study.filler_rows,
+    device,
+  );
 
   // Demographic questionnaire.  One page, one trial: survey-html-form hands
   // back an object keyed by each input's `name`, and those names become
@@ -491,7 +537,7 @@ function buildTimeline(study) {
       html: SURVEY_FORM,
       button_label: "Continue",
       // The reshaping loop finds this trial by the flag, never by position.
-      data: { is_survey: true }
+      data: { is_survey: true },
     });
   }
 
@@ -502,7 +548,14 @@ function buildTimeline(study) {
 
 // One fixation + sentence (+ comprehension question) per stimulus row, added
 // to `pages`.
-function addSentenceTrials(pages, stim_list, is_practice, question_probability, filler_rows, device) {
+function addSentenceTrials(
+  pages,
+  stim_list,
+  is_practice,
+  question_probability,
+  filler_rows,
+  device,
+) {
   // Which sentences carry a question is drawn once for the whole block, so
   // the count is fixed and balanced over conditions; only the identity of
   // the probed items varies between participants.
@@ -561,9 +614,10 @@ function addSentenceTrials(pages, stim_list, is_practice, question_probability, 
       type: jsPsychHtmlKeyboardResponse,
       // Same box as a sentence, so the asterisk lands on the sentence's
       // line -- see .spr-fixation in style.css.
-      stimulus: '<div class="spr-container"><span class="spr-fixation"></span></div>',
+      stimulus:
+        '<div class="spr-container"><span class="spr-fixation"></span></div>',
       choices: [],
-      trial_duration: 500
+      trial_duration: 500,
     });
 
     // Reading
@@ -583,8 +637,8 @@ function addSentenceTrials(pages, stim_list, is_practice, question_probability, 
         is_filler: is_filler,
         stim_extra: stim.extra,
         question_shown: question_shown,
-        prev_question_shown: previous_had_question
-      }
+        prev_question_shown: previous_had_question,
+      },
     });
 
     // Question (only if text exists)
@@ -602,28 +656,31 @@ function addSentenceTrials(pages, stim_list, is_practice, question_probability, 
         is_question: true,
         question_shown: true,
         prev_question_shown: previous_had_question,
-        correct_response: scored_answer
+        correct_response: scored_answer,
       };
 
       if (QUESTION_RESPONSE_TYPE === "text") {
         pages.push({
           type: jsPsychSurveyText,
-          questions: [{
-            prompt: `<p class="spr-question-text">${question_text}</p>`,
-            name: 'answer',
-            // Computer: a one-line box, Enter submits.  Phone/tablet: a
-            // box that grows downward as the answer gets longer (sized in
-            // style.css); Continue submits.
-            rows: device === "mobile" ? 2 : 1,
-            columns: device === "mobile" ? 20 : 50,
-            required: true
-          }],
-          button_label: 'Continue',
+          questions: [
+            {
+              prompt: `<p class="spr-question-text">${question_text}</p>`,
+              name: "answer",
+              // Computer: a one-line box, Enter submits.  Phone/tablet: a
+              // box that grows downward as the answer gets longer (sized in
+              // style.css); Continue submits.
+              rows: device === "mobile" ? 2 : 1,
+              columns: device === "mobile" ? 20 : 50,
+              required: true,
+            },
+          ],
+          button_label: "Continue",
           data: question_data,
           on_load: () => {
             // Browsers that cannot grow a box from CSS alone (no
             // `field-sizing`, e.g. older Safari) get the same effect here.
-            if (device !== "mobile" || CSS.supports("field-sizing", "content")) return;
+            if (device !== "mobile" || CSS.supports("field-sizing", "content"))
+              return;
             const box = document.querySelector("#jspsych-content textarea");
             if (!box) return;
             box.addEventListener("input", () => {
@@ -643,7 +700,7 @@ function addSentenceTrials(pages, stim_list, is_practice, question_probability, 
             // Never auto-scored: `correct` stays NA for text trials and
             // they are excluded from the accuracy columns.
             data.correct = null;
-          }
+          },
         });
       } else if (device === "mobile") {
         // Phone or tablet: two buttons, No on the left and Yes on the right
@@ -657,7 +714,7 @@ function addSentenceTrials(pages, stim_list, is_practice, question_probability, 
             </div>
           `,
           choices: answers,
-          button_html: answer => `
+          button_html: (answer) => `
             <button class="comp-btn comp-btn-${answer.toLowerCase()}">
               <span class="comp-btn-box">${answer}</span>
             </button>`,
@@ -671,9 +728,9 @@ function addSentenceTrials(pages, stim_list, is_practice, question_probability, 
             const response_text = answers[data.response] ?? "NA";
             data.response = response_text;
             if (scored_answer && response_text !== "NA") {
-              data.correct = (response_text === scored_answer);
+              data.correct = response_text === scored_answer;
             }
-          }
+          },
         });
       } else {
         pages.push({
@@ -707,9 +764,9 @@ function addSentenceTrials(pages, stim_list, is_practice, question_probability, 
             // *for the question that was actually asked*.  Both sides are
             // already canonical "Yes"/"No" here.
             if (scored_answer && response_text !== "NA") {
-              data.correct = (response_text === scored_answer);
+              data.correct = response_text === scored_answer;
             }
-          }
+          },
         });
       }
     }
@@ -725,15 +782,23 @@ async function finishSession(jsPsych, session, study) {
   const end_date = new Date();
   const end_time = end_date.toISOString();
   const end_time_local = localTimestamp(end_date);
-  const total_duration_sec = Math.round((performance.now() - session.start_perf) / 1000);
+  const total_duration_sec = Math.round(
+    (performance.now() - session.start_perf) / 1000,
+  );
   const raw_data = jsPsych.data.get().values();
-  const clean_rows = buildResultRows(raw_data, session, study,
-    { end_time, end_time_local, total_duration_sec });
+  const clean_rows = buildResultRows(raw_data, session, study, {
+    end_time,
+    end_time_local,
+    total_duration_sec,
+  });
   const survey_columns = surveyColumns(raw_data);
   const { participant_id, join_time, timezone } = session;
 
   if (clean_rows.length === 0) {
-    await saveData("No experimental data collected.", { title: END_TITLE, message: END_MESSAGE });
+    await saveData("No experimental data collected.", {
+      title: END_TITLE,
+      message: END_MESSAGE,
+    });
     return;
   }
 
@@ -743,19 +808,25 @@ async function finishSession(jsPsych, session, study) {
   // timezone come along so the survey table can be read on its own
   // without joining to the trials; everything else stays there.  The
   // key back into the trial file is participant_id.
-  const survey_row = Object.keys(survey_columns).length ? csvFrom([{
-    participant_id: participant_id,
-    join_time: join_time,
-    timezone: timezone,
-    ...survey_columns
-  }]) : null;
+  const survey_row = Object.keys(survey_columns).length
+    ? csvFrom([
+        {
+          participant_id: participant_id,
+          join_time: join_time,
+          timezone: timezone,
+          ...survey_columns,
+        },
+      ])
+    : null;
 
   // Trials first, deliberately.  The reading times are the
   // irreplaceable part of a session; the demographics can be asked
   // again. Sending them in this order means a failure of the second
   // POST can never put the first at risk.
   await saveData(csv_content, {
-    title: END_TITLE, message: END_MESSAGE, survey: survey_row
+    title: END_TITLE,
+    message: END_MESSAGE,
+    survey: survey_row,
   });
 }
 
@@ -771,17 +842,17 @@ function scoreComprehension(raw_data) {
   // Unanswered questions are counted separately rather than scored as
   // errors, so a participant who never responded is visible as missing
   // data instead of appearing to have answered everything wrong.
-  const is_question_trial = trial => trial.is_question === true;
+  const is_question_trial = (trial) => trial.is_question === true;
 
   let n_questions_asked = 0;
   let n_questions_scored = 0;
   let n_questions_correct = 0;
   let n_questions_unanswered = 0;
 
-  raw_data.forEach(trial => {
+  raw_data.forEach((trial) => {
     if (!is_question_trial(trial) || trial.is_practice) return;
     n_questions_asked++;
-    if (trial.response === 'NA') {
+    if (trial.response === "NA") {
       n_questions_unanswered++;
       return;
     }
@@ -791,19 +862,23 @@ function scoreComprehension(raw_data) {
   });
 
   // NA, not 0: no scorable question is not the same as none correct.
-  const accuracy = n_questions_scored > 0
-    ? Math.round(1000 * n_questions_correct / n_questions_scored) / 1000
-    : "NA";
+  const accuracy =
+    n_questions_scored > 0
+      ? Math.round((1000 * n_questions_correct) / n_questions_scored) / 1000
+      : "NA";
 
   console.info(
     `Comprehension accuracy: ${n_questions_correct}/${n_questions_scored} ` +
-    `scored (${accuracy}); ${n_questions_asked} questions asked, ` +
-    `${n_questions_unanswered} unanswered.`
+      `scored (${accuracy}); ${n_questions_asked} questions asked, ` +
+      `${n_questions_unanswered} unanswered.`,
   );
 
   return {
-    n_questions_asked, n_questions_scored, n_questions_correct,
-    n_questions_unanswered, accuracy
+    n_questions_asked,
+    n_questions_scored,
+    n_questions_correct,
+    n_questions_unanswered,
+    accuracy,
   };
 }
 
@@ -817,14 +892,16 @@ function surveyColumns(raw_data) {
   // response object rather than from a hard-coded list, so a field added
   // to the form in the timeline appears in the CSV by itself — the
   // reshaping loop is exactly where new data goes missing silently.
-  const survey_trial = raw_data.find(trial => trial.is_survey === true);
+  const survey_trial = raw_data.find((trial) => trial.is_survey === true);
   const survey_columns = {};
   if (survey_trial && survey_trial.response) {
-    Object.keys(survey_trial.response).forEach(field => {
+    Object.keys(survey_trial.response).forEach((field) => {
       const value = survey_trial.response[field];
       // Blank optional answers are missing data, not empty strings.
       survey_columns["survey_" + field] =
-        (value === null || value === undefined || String(value).trim() === "") ? "NA" : value;
+        value === null || value === undefined || String(value).trim() === ""
+          ? "NA"
+          : value;
     });
   }
   return survey_columns;
@@ -835,20 +912,27 @@ function buildResultRows(raw_data, session, study, ended) {
   const { participant_id, join_time, join_time_local, timezone } = session;
   const { end_time, end_time_local, total_duration_sec } = ended;
   const { assignment, stimExtras } = study;
-  const { n_questions_asked, n_questions_scored, n_questions_correct,
-    n_questions_unanswered, accuracy } = scoreComprehension(raw_data);
+  const {
+    n_questions_asked,
+    n_questions_scored,
+    n_questions_correct,
+    n_questions_unanswered,
+    accuracy,
+  } = scoreComprehension(raw_data);
 
   // The stimulus size is fixed in style.css, so it is the same on every
   // reading trial; take what the plugin read back from the page rather
   // than restating the CSS value here, so a changed stylesheet is still
   // logged correctly.
-  const first_reading = raw_data.find(trial => trial.words && trial.words.length > 0);
+  const first_reading = raw_data.find(
+    (trial) => trial.words && trial.words.length > 0,
+  );
   const session_font_size = first_reading ? first_reading.font_size_px : "NA";
   const clean_rows = [];
 
   // `??` rather than `||` throughout: item_id 0 and rt 0 are valid values
   // that `||` would silently turn into blanks.
-  const shared = trial => ({
+  const shared = (trial) => ({
     participant_id: participant_id,
     join_time: join_time,
     end_time: end_time,
@@ -897,7 +981,9 @@ function buildResultRows(raw_data, session, study, ended) {
     // reconstructed from the item list afterwards.  prev_question_shown
     // lets the trial that *follows* a question be controlled for, and is
     // NA for the first sentence of a block, which follows nothing.
-    question_probability: trial.is_practice ? PRACTICE_QUESTION_PROBABILITY : QUESTION_PROBABILITY,
+    question_probability: trial.is_practice
+      ? PRACTICE_QUESTION_PROBABILITY
+      : QUESTION_PROBABILITY,
     question_shown: trial.question_shown ?? "NA",
     prev_question_shown: trial.prev_question_shown ?? "NA",
     // 1 if this sentence wrapped onto more than one line on this
@@ -905,10 +991,10 @@ function buildResultRows(raw_data, session, study, ended) {
     // so whether a sentence wraps depends on screen width and sentence
     // length -- and length can differ by condition, so check this
     // against the condition before pooling.  NA on question rows.
-    line_break: trial.line_break ?? "NA"
+    line_break: trial.line_break ?? "NA",
   });
 
-  raw_data.forEach(trial => {
+  raw_data.forEach((trial) => {
     // Process Reading Trials (identified by plugin name or item_id)
     if (trial.words && trial.words.length > 0) {
       const words = trial.words;
@@ -929,7 +1015,7 @@ function buildResultRows(raw_data, session, study, ended) {
           // Study-specific stimulus columns last, in the order they had
           // in the stimulus file, so the core column set above stays
           // identical from study to study.
-          ...stimExtras(trial)
+          ...stimExtras(trial),
         });
       });
     }
@@ -955,7 +1041,7 @@ function buildResultRows(raw_data, session, study, ended) {
         response: trial.response ?? "NA",
         correct: is_correct,
         premature_responses: "",
-        ...stimExtras(trial)
+        ...stimExtras(trial),
       });
     }
   });

@@ -38,27 +38,27 @@
 //     with no header is read positionally, exactly as before.
 
 function fetchURLContentSync(url, opts) {
-    opts = opts || {};
-    var request = new XMLHttpRequest();
-    request.open('GET', url, false);  // Set the third parameter to false for a synchronous request
-    try {
-      request.send(null);  // Sending the request
-    } catch (e) {
-      if (opts.optional) return null;
-      throw e;
-    }
+  opts = opts || {};
+  var request = new XMLHttpRequest();
+  request.open("GET", url, false); // Set the third parameter to false for a synchronous request
+  try {
+    request.send(null); // Sending the request
+  } catch (e) {
+    if (opts.optional) return null;
+    throw e;
+  }
 
-    if (request.status === 200) {
-        return request.responseText;
-    } else if (opts.optional) {
-        return null;   // caller is probing for a file that may not exist
-    } else {
-        throw new Error('Request failed: ' + request.statusText);
-    }
+  if (request.status === 200) {
+    return request.responseText;
+  } else if (opts.optional) {
+    return null; // caller is probing for a file that may not exist
+  } else {
+    throw new Error("Request failed: " + request.statusText);
+  }
 }
 
 // Extensions tried, in order, when a stimulus file is named without one.
-const STIMULUS_EXTENSIONS = ['.tsv', '.csv'];
+const STIMULUS_EXTENSIONS = [".tsv", ".csv"];
 
 /**
  * Split delimited text into rows of cells, following RFC 4180: a field may be
@@ -75,27 +75,36 @@ const STIMULUS_EXTENSIONS = ['.tsv', '.csv'];
 function parseDelimitedRows(content, delimiter) {
   // Strip a BOM (Excel writes one) and normalise CRLF / lone CR to LF, so the
   // state machine below only ever has to think about one line terminator.
-  content = String(content).replace(/^﻿/, '').replace(/\r\n?/g, '\n');
+  content = String(content).replace(/^﻿/, "").replace(/\r\n?/g, "\n");
 
   const rows = [];
   let row = [];
-  let field = '';
-  let quoted = false;        // this cell was given in quotes
-  let in_quotes = false;     // currently inside them
-  let seen_content = false;  // anything other than leading space in this cell
+  let field = "";
+  let quoted = false; // this cell was given in quotes
+  let in_quotes = false; // currently inside them
+  let seen_content = false; // anything other than leading space in this cell
 
   const endField = () => {
     row.push(quoted ? field : field.trim());
-    field = ''; quoted = false; seen_content = false;
+    field = "";
+    quoted = false;
+    seen_content = false;
   };
-  const endRow = () => { endField(); rows.push(row); row = []; };
+  const endRow = () => {
+    endField();
+    rows.push(row);
+    row = [];
+  };
 
   for (let i = 0; i < content.length; i++) {
     const ch = content[i];
 
     if (in_quotes) {
       if (ch === '"') {
-        if (content[i + 1] === '"') { field += '"'; i++; }  // escaped quote
+        if (content[i + 1] === '"') {
+          field += '"';
+          i++;
+        } // escaped quote
         else in_quotes = false;
       } else {
         field += ch;
@@ -103,9 +112,20 @@ function parseDelimitedRows(content, delimiter) {
       continue;
     }
 
-    if (ch === '"' && !seen_content) { in_quotes = true; quoted = true; field = ''; continue; }
-    if (ch === delimiter) { endField(); continue; }
-    if (ch === '\n') { endRow(); continue; }
+    if (ch === '"' && !seen_content) {
+      in_quotes = true;
+      quoted = true;
+      field = "";
+      continue;
+    }
+    if (ch === delimiter) {
+      endField();
+      continue;
+    }
+    if (ch === "\n") {
+      endRow();
+      continue;
+    }
 
     field += ch;
     if (!/\s/.test(ch)) seen_content = true;
@@ -113,7 +133,7 @@ function parseDelimitedRows(content, delimiter) {
   endRow();
 
   // Drop rows that are entirely empty (trailing newline, blank separator lines).
-  return rows.filter(cells => cells.some(c => c !== ''));
+  return rows.filter((cells) => cells.some((c) => c !== ""));
 }
 
 /**
@@ -123,11 +143,14 @@ function parseDelimitedRows(content, delimiter) {
  * the whole file to TSV.
  */
 function sniffDelimiter(content) {
-  const first = String(content).replace(/^﻿/, '').split(/\r\n?|\n/).find(l => l.trim() !== '');
-  if (first === undefined) return '\t';
-  if (first.indexOf('\t') !== -1) return '\t';
-  if (first.indexOf(',') !== -1) return ',';
-  return '\t';   // single-column file; either works
+  const first = String(content)
+    .replace(/^﻿/, "")
+    .split(/\r\n?|\n/)
+    .find((l) => l.trim() !== "");
+  if (first === undefined) return "\t";
+  if (first.indexOf("\t") !== -1) return "\t";
+  if (first.indexOf(",") !== -1) return ",";
+  return "\t"; // single-column file; either works
 }
 
 /**
@@ -140,29 +163,93 @@ function sniffDelimiter(content) {
  * declaring an "a" column.
  */
 const STIMULUS_COLUMN_ALIASES = {
-  item_id:   ["itemid", "item", "itemno", "itemnumber", "items", "id",
-              // German / Arabic: studies here are run in these languages and a
-              // spreadsheet is usually headed in the language it was written in.
-              "nr", "nummer", "itemnr", "itemnummer", "رقم", "رقمالجملة", "المعرف"],
+  item_id: [
+    "itemid",
+    "item",
+    "itemno",
+    "itemnumber",
+    "items",
+    "id",
+    // German / Arabic: studies here are run in these languages and a
+    // spreadsheet is usually headed in the language it was written in.
+    "nr",
+    "nummer",
+    "itemnr",
+    "itemnummer",
+    "رقم",
+    "رقمالجملة",
+    "المعرف",
+  ],
   // The Latin square column.  Its values (a/b/c/d, 1/2/3/4) are the variants of
   // an item that are counterbalanced across participants.  Called "list"
   // because that is what it is called in the stimulus spreadsheets this is
   // written for.
-  list:      ["list", "lists", "liste", "listen", "version", "versions",
-              "قائمة", "القائمة", "نسخة"],
+  list: [
+    "list",
+    "lists",
+    "liste",
+    "listen",
+    "version",
+    "versions",
+    "قائمة",
+    "القائمة",
+    "نسخة",
+  ],
   // Optional, and a different thing entirely: a descriptive label for what the
   // variant *is* ("garden-path" / "non-garden-path"), carried through to the
   // results untouched.  It plays no part in the Latin square.
-  condition: ["condition", "cond", "conditions",
-              "bedingung", "bedingungen", "kondition", "شرط", "الشرط", "الحالة"],
+  condition: [
+    "condition",
+    "cond",
+    "conditions",
+    "bedingung",
+    "bedingungen",
+    "kondition",
+    "شرط",
+    "الشرط",
+    "الحالة",
+  ],
   // "Sentence" is the canonical name; "SentenceText" stays accepted so files
   // written against the older documentation keep working.
-  sentence:  ["sentence", "sentencetext", "sentences", "text", "stimulus", "stim",
-              "satz", "satztext", "stimulustext", "جملة", "الجملة", "النص"],
-  question:  ["questiontext", "question", "comprehensionquestion", "questions",
-              "frage", "fragetext", "verstaendnisfrage", "سؤال", "السؤال"],
-  answer:    ["correctanswer", "answer", "correct", "expectedanswer", "answers",
-              "antwort", "richtigeantwort", "loesung", "جواب", "الجواب", "الإجابة", "الاجابة"]
+  sentence: [
+    "sentence",
+    "sentencetext",
+    "sentences",
+    "text",
+    "stimulus",
+    "stim",
+    "satz",
+    "satztext",
+    "stimulustext",
+    "جملة",
+    "الجملة",
+    "النص",
+  ],
+  question: [
+    "questiontext",
+    "question",
+    "comprehensionquestion",
+    "questions",
+    "frage",
+    "fragetext",
+    "verstaendnisfrage",
+    "سؤال",
+    "السؤال",
+  ],
+  answer: [
+    "correctanswer",
+    "answer",
+    "correct",
+    "expectedanswer",
+    "answers",
+    "antwort",
+    "richtigeantwort",
+    "loesung",
+    "جواب",
+    "الجواب",
+    "الإجابة",
+    "الاجابة",
+  ],
 };
 
 function normalizeColumnName(name) {
@@ -170,7 +257,9 @@ function normalizeColumnName(name) {
   // the latter reduces an Arabic or Greek header to the empty string, and a
   // German one loses its umlauts, so no header written in the language the
   // study is actually in would ever be recognised.
-  return String(name).toLowerCase().replace(/[\s_\-.()\[\]{}:;,#"']/g, '');
+  return String(name)
+    .toLowerCase()
+    .replace(/[\s_\-.()\[\]{}:;,#"']/g, "");
 }
 
 /**
@@ -191,16 +280,22 @@ function detectHeader(cells, filler) {
   const found = {};
   cells.forEach((cell, i) => {
     const name = normalizeColumnName(cell);
-    if (name === '') return;
-    Object.keys(STIMULUS_COLUMN_ALIASES).forEach(field => {
-      if (found[field] === undefined && STIMULUS_COLUMN_ALIASES[field].includes(name)) {
+    if (name === "") return;
+    Object.keys(STIMULUS_COLUMN_ALIASES).forEach((field) => {
+      if (
+        found[field] === undefined &&
+        STIMULUS_COLUMN_ALIASES[field].includes(name)
+      ) {
         found[field] = i;
       }
     });
   });
 
-  if (found.item_id === undefined || found.sentence === undefined ||
-      (!filler && found.list === undefined)) {
+  if (
+    found.item_id === undefined ||
+    found.sentence === undefined ||
+    (!filler && found.list === undefined)
+  ) {
     return null;
   }
   return found;
@@ -213,9 +308,17 @@ function detectHeader(cells, filler) {
  * sentence column never is.
  */
 function hasFillerListColumn(rows) {
-  return rows.length > 0 && rows.every(r =>
-    r.length >= 3 && r[1] === rows[0][1] && !/\s/.test(r[1]) && r[1].length <= 20 &&
-    String(r[2] === undefined ? '' : r[2]).trim() !== '');
+  return (
+    rows.length > 0 &&
+    rows.every(
+      (r) =>
+        r.length >= 3 &&
+        r[1] === rows[0][1] &&
+        !/\s/.test(r[1]) &&
+        r[1].length <= 20 &&
+        String(r[2] === undefined ? "" : r[2]).trim() !== "",
+    )
+  );
 }
 
 /**
@@ -226,8 +329,8 @@ function hasFillerListColumn(rows) {
  * Anything else (F01, item_3) is kept as the string it is.
  */
 function parseItemId(raw) {
-  const s = String(raw === undefined || raw === null ? '' : raw).trim();
-  if (s === '') return '';
+  const s = String(raw === undefined || raw === null ? "" : raw).trim();
+  if (s === "") return "";
   return /^-?\d+$/.test(s) ? parseInt(s, 10) : s;
 }
 
@@ -240,7 +343,7 @@ function parseItemId(raw) {
  */
 function parseDelimited(content, delimiter, opts) {
   opts = opts || {};
-  const label = opts.label || 'stimulus file';
+  const label = opts.label || "stimulus file";
   const rows = parseDelimitedRows(content, delimiter);
   if (rows.length === 0) return [];
 
@@ -250,13 +353,14 @@ function parseDelimited(content, delimiter, opts) {
   // Without a header: ItemID, List, Sentence, QuestionText, CorrectAnswer --
   // or, for a filler file, the same without List (unless the file still has
   // one; see hasFillerListColumn()).
-  const positions = header ||
+  const positions =
+    header ||
     (filler && !hasFillerListColumn(body)
       ? { item_id: 0, sentence: 1, question: 2, answer: 3 }
       : { item_id: 0, list: 1, sentence: 2, question: 3, answer: 4 });
   const at = (cells, field) => {
     const i = positions[field];
-    return (i === undefined || i < 0) ? undefined : cells[i];
+    return i === undefined || i < 0 ? undefined : cells[i];
   };
 
   // Columns the parser does not recognise are carried through rather than
@@ -273,44 +377,60 @@ function parseDelimited(content, delimiter, opts) {
   if (header) {
     rows[0].forEach((cell, i) => {
       if (recognised.has(i)) return;
-      const name = String(cell).trim().toLowerCase().replace(/[\s,"';]+/g, '_');
-      if (name !== '') extra_columns.push({ index: i, name: name });
+      const name = String(cell)
+        .trim()
+        .toLowerCase()
+        .replace(/[\s,"';]+/g, "_");
+      if (name !== "") extra_columns.push({ index: i, name: name });
     });
   }
 
   if (header) {
-    const named = Object.keys(header).map(f => `${f}=col ${header[f] + 1}`).join(', ');
-    console.info(`${label}: header row detected (${named}); columns read by name.`);
+    const named = Object.keys(header)
+      .map((f) => `${f}=col ${header[f] + 1}`)
+      .join(", ");
+    console.info(
+      `${label}: header row detected (${named}); columns read by name.`,
+    );
     if (extra_columns.length > 0) {
       console.info(
         `${label}: ${extra_columns.length} extra column(s) carried through as ` +
-        extra_columns.map(c => 'stim_' + c.name).join(', ') + '.'
+          extra_columns.map((c) => "stim_" + c.name).join(", ") +
+          ".",
       );
     }
   } else if (rows[0].length > 5) {
     console.info(
       `${label}: rows have more than 5 columns but no header row was ` +
-      `recognised, so columns 6+ are ignored. Add a header to carry them ` +
-      `through as stim_* columns.`
+        `recognised, so columns 6+ are ignored. Add a header to carry them ` +
+        `through as stim_* columns.`,
     );
   }
 
   const skipped = [];
   const out = [];
   body.forEach((cells, n) => {
-    const id = parseItemId(at(cells, 'item_id'));
+    const id = parseItemId(at(cells, "item_id"));
     // Every filler is List 0, whatever (if anything) its file says.
-    const list_label = filler ? '0' : at(cells, 'list');
-    const sentence = at(cells, 'sentence');
+    const list_label = filler ? "0" : at(cells, "list");
+    const sentence = at(cells, "sentence");
     // Optional and header-only: there is no positional slot for it, because
     // the five positional columns are the format this started with.
-    const condition = header ? at(cells, 'condition') : undefined;
+    const condition = header ? at(cells, "condition") : undefined;
 
     // A row is usable only with all three required fields.  Anything else is
     // reported rather than dropped in silence — a header that was not
     // recognised, or a row split wrongly, would otherwise become a stimulus.
-    if (id === '' || !list_label || String(list_label).trim() === '' || !sentence || String(sentence).trim() === '') {
-      skipped.push(`  row ${n + (header ? 2 : 1)}: ${JSON.stringify(cells.slice(0, 3))}`);
+    if (
+      id === "" ||
+      !list_label ||
+      String(list_label).trim() === "" ||
+      !sentence ||
+      String(sentence).trim() === ""
+    ) {
+      skipped.push(
+        `  row ${n + (header ? 2 : 1)}: ${JSON.stringify(cells.slice(0, 3))}`,
+      );
       return;
     }
 
@@ -318,12 +438,12 @@ function parseDelimited(content, delimiter, opts) {
       id,
       String(list_label).trim(),
       sentence,
-      at(cells, 'question'),
-      at(cells, 'answer')
+      at(cells, "question"),
+      at(cells, "answer"),
     ];
     // Attached rather than positional, for the same reason as row.extra: the
     // five-element shape is what every caller indexes into.
-    if (condition !== undefined && String(condition).trim() !== '') {
+    if (condition !== undefined && String(condition).trim() !== "") {
       row.condition = String(condition).trim();
     }
     // Attached as a property, not a sixth element: the five-element positional
@@ -331,9 +451,10 @@ function parseDelimited(content, delimiter, opts) {
     // Object key order is insertion order, which is file order here.
     if (extra_columns.length > 0) {
       row.extra = {};
-      extra_columns.forEach(c => {
+      extra_columns.forEach((c) => {
         const v = cells[c.index];
-        row.extra[c.name] = (v === undefined || String(v).trim() === '') ? 'NA' : v;
+        row.extra[c.name] =
+          v === undefined || String(v).trim() === "" ? "NA" : v;
       });
     }
     out.push(row);
@@ -342,15 +463,18 @@ function parseDelimited(content, delimiter, opts) {
   if (skipped.length > 0) {
     console.warn(
       `${label}: ${skipped.length} row(s) skipped — ` +
-      (filler ? `ItemID and Sentence are` : `ItemID, List and Sentence are all`) +
-      ` required:\n` + skipped.join('\n')
+        (filler
+          ? `ItemID and Sentence are`
+          : `ItemID, List and Sentence are all`) +
+        ` required:\n` +
+        skipped.join("\n"),
     );
   }
 
   // The ordered names, so the caller can build the column list without
   // re-deriving it from the rows (and without losing columns that happen to be
   // empty on every row).
-  out.extra_columns = extra_columns.map(c => c.name);
+  out.extra_columns = extra_columns.map((c) => c.name);
   return out;
 }
 
@@ -373,8 +497,12 @@ function parseDelimited(content, delimiter, opts) {
  */
 function loadStimuli(url, opts) {
   opts = opts || {};
-  const has_extension = STIMULUS_EXTENSIONS.some(ext => url.toLowerCase().endsWith(ext));
-  const candidates = has_extension ? [url] : STIMULUS_EXTENSIONS.map(ext => url + ext);
+  const has_extension = STIMULUS_EXTENSIONS.some((ext) =>
+    url.toLowerCase().endsWith(ext),
+  );
+  const candidates = has_extension
+    ? [url]
+    : STIMULUS_EXTENSIONS.map((ext) => url + ext);
 
   let content = null;
   let source = null;
@@ -383,24 +511,25 @@ function loadStimuli(url, opts) {
     // console.  That is the browser's own network log, not an error in the
     // experiment, and cannot be suppressed from script.
     content = fetchURLContentSync(candidate, { optional: true });
-    if (content !== null) { source = candidate; break; }
+    if (content !== null) {
+      source = candidate;
+      break;
+    }
   }
 
   if (content === null) {
     if (opts.optional) return [];
-    throw new Error(
-      `Could not load ${url} — tried ${candidates.join(', ')}.`
-    );
+    throw new Error(`Could not load ${url} — tried ${candidates.join(", ")}.`);
   }
 
   const delimiter = opts.delimiter || sniffDelimiter(content);
   const parsed = parseDelimited(content, delimiter, {
     label: source,
     header: opts.header,
-    filler: opts.filler
+    filler: opts.filler,
   });
   console.info(
-    `${source}: ${parsed.length} rows, ${delimiter === '\t' ? 'tab' : 'comma'}-separated.`
+    `${source}: ${parsed.length} rows, ${delimiter === "\t" ? "tab" : "comma"}-separated.`,
   );
   parsed.source = source;
   return parsed;
@@ -413,7 +542,12 @@ function loadStimuli(url, opts) {
  * letters alphabetically (a < b < c).
  */
 function compareLabels(a, b) {
-  return a.toString().localeCompare(b.toString(), undefined, { numeric: true, sensitivity: 'base' });
+  return a
+    .toString()
+    .localeCompare(b.toString(), undefined, {
+      numeric: true,
+      sensitivity: "base",
+    });
 }
 
 /**
@@ -426,33 +560,40 @@ function compareLabels(a, b) {
  * because which of them fires is an accident of the file.
  */
 function headerHint() {
-  return "\n\nIf the first row of the stimulus file is a header, its column names " +
+  return (
+    "\n\nIf the first row of the stimulus file is a header, its column names " +
     "were not recognised, so it was read as a stimulus. Recognised names for the " +
     "three required columns are:\n" +
-    "  ItemID:   " + STIMULUS_COLUMN_ALIASES.item_id.join(', ') + "\n" +
-    "  List:     " + STIMULUS_COLUMN_ALIASES.list.join(', ') + "\n" +
-    "  Sentence: " + STIMULUS_COLUMN_ALIASES.sentence.join(', ') + "\n" +
+    "  ItemID:   " +
+    STIMULUS_COLUMN_ALIASES.item_id.join(", ") +
+    "\n" +
+    "  List:     " +
+    STIMULUS_COLUMN_ALIASES.list.join(", ") +
+    "\n" +
+    "  Sentence: " +
+    STIMULUS_COLUMN_ALIASES.sentence.join(", ") +
+    "\n" +
     "Rename the header, remove it, or add the name to STIMULUS_COLUMN_ALIASES " +
-    "in helpers.js.";
+    "in helpers.js."
+  );
 }
 
 function checkLatinSquare(target_sentences) {
-
   // Checks that all items have the same number of sentences:
   const countMap = new Map();
-  target_sentences.forEach(sentence => {
+  target_sentences.forEach((sentence) => {
     countMap.set(sentence[0], (countMap.get(sentence[0]) || 0) + 1);
   });
   const counts = [...countMap.values()];
   if (new Set(counts).size > 1) {
     throw new Error(
-      "All items need to have the same number of sentences." + headerHint()
+      "All items need to have the same number of sentences." + headerHint(),
     );
   }
-  
+
   // Checks that all items have the same List labels:
   const labelsByItem = new Map();
-  target_sentences.forEach(sentence => {
+  target_sentences.forEach((sentence) => {
     if (!labelsByItem.has(sentence[0])) {
       labelsByItem.set(sentence[0], []);
     }
@@ -461,11 +602,16 @@ function checkLatinSquare(target_sentences) {
   const labelSets = [...labelsByItem.values()];
 
   // Sort the labels consistently for comparison
-  const firstLabelSet = labelSets[0].sort(compareLabels).join(',');
-  if (!labelSets.every(labels => labels.sort(compareLabels).join(',') === firstLabelSet)) {
+  const firstLabelSet = labelSets[0].sort(compareLabels).join(",");
+  if (
+    !labelSets.every(
+      (labels) => labels.sort(compareLabels).join(",") === firstLabelSet,
+    )
+  ) {
     throw new Error(
       "Latin square design looks unbalanced: every ItemID must carry the same " +
-      "set of List labels." + headerHint()
+        "set of List labels." +
+        headerHint(),
     );
   }
 
@@ -473,7 +619,7 @@ function checkLatinSquare(target_sentences) {
   const firstEntry = labelsByItem.values().next().value;
   if (new Set(firstEntry).size < firstEntry.length) {
     throw new Error(
-      "At least one List label appears multiple times per item." + headerHint()
+      "At least one List label appears multiple times per item." + headerHint(),
     );
   }
 
@@ -486,7 +632,7 @@ function checkLatinSquare(target_sentences) {
   if (n_items % n_labels !== 0) {
     console.warn(
       `${n_items} items over ${n_labels} List labels: the labels cannot be ` +
-      `balanced within a list. Use a multiple of ${n_labels} items.`
+        `balanced within a list. Use a multiple of ${n_labels} items.`,
     );
   }
 
@@ -509,7 +655,7 @@ function latinSquareLists(target_sentences) {
   });
 
   const d = {};
-  target_sentences.forEach(sentence => {
+  target_sentences.forEach((sentence) => {
     if (!d[sentence[0]]) d[sentence[0]] = [];
     d[sentence[0]].push(sentence);
   });
@@ -523,7 +669,7 @@ function latinSquareLists(target_sentences) {
   // strings loses nothing.
   const sortedItemKeys = Object.keys(d).sort(compareLabels);
 
-  sortedItemKeys.forEach(key => {
+  sortedItemKeys.forEach((key) => {
     const itemRows = d[key];
     itemRows.forEach((_, index) => {
       lists[index].push(itemRows[(index + offset) % itemRows.length]);
@@ -560,7 +706,7 @@ function assignedLatinSquareList(target_sentences) {
   let index = null;
   try {
     const request = new XMLHttpRequest();
-    request.open('GET', '/get_list?n=' + keys.length, false);
+    request.open("GET", "/get_list?n=" + keys.length, false);
     request.send(null);
     if (request.status === 200) {
       const parsed = parseInt(request.responseText, 10);
@@ -574,7 +720,9 @@ function assignedLatinSquareList(target_sentences) {
 
   const assignment = index === null ? "random_fallback" : "server_rotation";
   if (index === null) {
-    console.warn("List assignment endpoint unavailable; assigning a list at random.");
+    console.warn(
+      "List assignment endpoint unavailable; assigning a list at random.",
+    );
     index = Math.floor(Math.random() * keys.length);
   }
 
@@ -587,7 +735,7 @@ function assignedLatinSquareList(target_sentences) {
     list_index: index,
     n_lists: keys.length,
     assignment: assignment,
-    stimuli: lists[keys[index]]
+    stimuli: lists[keys[index]],
   };
 }
 
@@ -602,7 +750,7 @@ function assignedLatinSquareList(target_sentences) {
  */
 const YES_NO_TOKENS = {
   Yes: ["yes", "y", "1", "true", "t", "ja", "j", "نعم"],
-  No:  ["no", "n", "0", "false", "f", "nein", "لا"]
+  No: ["no", "n", "0", "false", "f", "nein", "لا"],
 };
 
 /**
@@ -637,10 +785,11 @@ function validateCorrectAnswers(stim_list) {
   const unreadable = [];
   const orphaned = [];
 
-  stim_list.forEach(stim => {
+  stim_list.forEach((stim) => {
     const raw = stim[4];
-    const filled = raw !== undefined && raw !== null && String(raw).trim() !== "";
-    if (!filled) return;                       // no answer defined: nothing to check
+    const filled =
+      raw !== undefined && raw !== null && String(raw).trim() !== "";
+    if (!filled) return; // no answer defined: nothing to check
 
     if (normalizeYesNo(raw) === null) {
       unreadable.push({ item_id: stim[0], condition: stim[1], value: raw });
@@ -653,22 +802,26 @@ function validateCorrectAnswers(stim_list) {
     }
   });
 
-  const describe = rows => rows.map(r => `  item ${r.item_id} (${r.condition}): "${r.value}"`).join('\n');
+  const describe = (rows) =>
+    rows
+      .map((r) => `  item ${r.item_id} (${r.condition}): "${r.value}"`)
+      .join("\n");
 
   if (unreadable.length > 0) {
     console.warn(
       `Unreadable CorrectAnswer values in the stimulus file — these questions ` +
-      `will be recorded as unscored (correct = NA) rather than wrong:\n` +
-      describe(unreadable) +
-      `\nAccepted: ${YES_NO_TOKENS.Yes.join(', ')} / ${YES_NO_TOKENS.No.join(', ')}.`
+        `will be recorded as unscored (correct = NA) rather than wrong:\n` +
+        describe(unreadable) +
+        `\nAccepted: ${YES_NO_TOKENS.Yes.join(", ")} / ${YES_NO_TOKENS.No.join(", ")}.`,
     );
   }
 
   if (orphaned.length > 0) {
     console.warn(
       `CorrectAnswer given but QuestionText empty — these rows get the generic ` +
-      `question, which has no right answer, so the answer is ignored and the ` +
-      `trial is left unscored:\n` + describe(orphaned)
+        `question, which has no right answer, so the answer is ignored and the ` +
+        `trial is left unscored:\n` +
+        describe(orphaned),
     );
   }
 
@@ -718,7 +871,9 @@ function assignQuestionTrials(stim_list, probability, options) {
 
   const requested = Number(probability);
   if (!Number.isFinite(requested)) {
-    throw new Error(`Question probability must be a number, got: ${probability}`);
+    throw new Error(
+      `Question probability must be a number, got: ${probability}`,
+    );
   }
   const p = Math.min(1, Math.max(0, requested));
 
@@ -733,7 +888,7 @@ function assignQuestionTrials(stim_list, probability, options) {
     by_condition.get(key).push(index);
   });
 
-  by_condition.forEach(indices => {
+  by_condition.forEach((indices) => {
     const k = Math.round(p * indices.length);
     // Fisher-Yates on a copy: which items are probed is the one thing that is
     // allowed to differ between participants.
@@ -742,7 +897,9 @@ function assignQuestionTrials(stim_list, probability, options) {
       const j = Math.floor(Math.random() * (i + 1));
       [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
     }
-    shuffled.slice(0, k).forEach(index => { flags[index] = true; });
+    shuffled.slice(0, k).forEach((index) => {
+      flags[index] = true;
+    });
   });
 
   const n_asked = flags.filter(Boolean).length;
@@ -750,8 +907,8 @@ function assignQuestionTrials(stim_list, probability, options) {
   if (Math.abs(realised - p) > 0.005) {
     console.info(
       `Comprehension questions: requested ${p}, realised ${realised.toFixed(3)} ` +
-      `(${n_asked}/${flags.length}). The count per condition has to be a whole ` +
-      `number, so the rate is quantised by the number of items per condition.`
+        `(${n_asked}/${flags.length}). The count per condition has to be a whole ` +
+        `number, so the rate is quantised by the number of items per condition.`,
     );
   }
 
@@ -778,13 +935,13 @@ function assignQuestionTrials(stim_list, probability, options) {
  *     is a second line in case that ever changes (real Macs report 0).
  */
 function detectDevice() {
-  const coarse = typeof window.matchMedia === 'function' &&
-    window.matchMedia('(pointer: coarse)').matches;
-  const ipad_as_mac = /Macintosh/.test(navigator.userAgent) &&
-    navigator.maxTouchPoints > 1;
-  return (coarse || ipad_as_mac) ? 'mobile' : 'desktop';
+  const coarse =
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(pointer: coarse)").matches;
+  const ipad_as_mac =
+    /Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1;
+  return coarse || ipad_as_mac ? "mobile" : "desktop";
 }
-
 
 // Regions:
 //
@@ -809,18 +966,18 @@ function detectDevice() {
  */
 function splitRegions(sentence) {
   const text = String(sentence).trim();
-  const words = part => part.split(/\s+/).filter(Boolean);
+  const words = (part) => part.split(/\s+/).filter(Boolean);
   if (!/\{[^{}]*\}/.test(text)) return words(text);
 
   // Alternates: text outside braces, text inside, outside, inside, ...
   const parts = text.split(/\{([^{}]*)\}/);
   const units = [];
-  let attach_next = '';
+  let attach_next = "";
   parts.forEach((part, index) => {
     if (index % 2 === 1) {
-      const inner = part.trim().replace(/\s+/g, ' ');
+      const inner = part.trim().replace(/\s+/g, " ");
       if (inner) units.push(attach_next + inner);
-      attach_next = '';
+      attach_next = "";
       return;
     }
     let outside = part;
@@ -848,15 +1005,16 @@ function splitRegions(sentence) {
  * certainly a typo in the stimulus file.
  */
 function validateRegions(stim_rows) {
-  const bad = stim_rows.filter(stim => {
+  const bad = stim_rows.filter((stim) => {
     const text = String(stim[2]);
-    const left_over = text.replace(/\{[^{}]*\}/g, '');
+    const left_over = text.replace(/\{[^{}]*\}/g, "");
     return /[{}]/.test(left_over);
   });
   if (bad.length > 0) {
     console.warn(
       `Regions: unmatched { or } in ${bad.length} sentence(s); the brace will ` +
-      `be shown on screen. Items: ` + bad.map(stim => `${stim[0]}/${stim[1]}`).join(', ')
+        `be shown on screen. Items: ` +
+        bad.map((stim) => `${stim[0]}/${stim[1]}`).join(", "),
     );
   }
 }
@@ -866,19 +1024,29 @@ function validateRegions(stim_rows) {
  * keys.  Typing in form fields is left alone so survey trials keep working.
  */
 function preventScrollKeys(keys) {
-  const blocked = (keys || [" ", "PageUp", "PageDown", "ArrowUp", "ArrowDown", "Home", "End"])
-    .map(key => key.toLowerCase());
+  const blocked = (
+    keys || [" ", "PageUp", "PageDown", "ArrowUp", "ArrowDown", "Home", "End"]
+  ).map((key) => key.toLowerCase());
 
-  document.addEventListener('keydown', event => {
-    const target = event.target;
-    const tag = (target && target.tagName) || '';
-    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (target && target.isContentEditable)) {
-      return;
-    }
-    if (blocked.includes(event.key.toLowerCase())) {
-      event.preventDefault();
-    }
-  }, { capture: true });
+  document.addEventListener(
+    "keydown",
+    (event) => {
+      const target = event.target;
+      const tag = (target && target.tagName) || "";
+      if (
+        tag === "INPUT" ||
+        tag === "TEXTAREA" ||
+        tag === "SELECT" ||
+        (target && target.isContentEditable)
+      ) {
+        return;
+      }
+      if (blocked.includes(event.key.toLowerCase())) {
+        event.preventDefault();
+      }
+    },
+    { capture: true },
+  );
 }
 
 // Markdown to HTML converter (third-party package showdown):
@@ -917,9 +1085,12 @@ async function saveData(data, options) {
   const opts = options || {};
   const target = document.getElementById("jspsych-content");
 
-  const render = html => { if (target) target.innerHTML = html; };
+  const render = (html) => {
+    if (target) target.innerHTML = html;
+  };
 
-  const showSuccess = () => render(`
+  const showSuccess = () =>
+    render(`
     <div class="end-screen">
       <h1>${opts.title || "Thank you for taking part!"}</h1>
       ${opts.message || "<p>Your responses have been saved. You may now close this browser window.</p>"}
@@ -930,16 +1101,19 @@ async function saveData(data, options) {
     render(`
       <div class="end-screen end-screen-error">
         <h1>${opts.error_title || "Your data has not been saved yet"}</h1>
-        ${opts.error_message || `<p><strong>Please do not close this window.</strong> The connection to the
+        ${
+          opts.error_message ||
+          `<p><strong>Please do not close this window.</strong> The connection to the
            server failed, so your responses have not been recorded. Press the button
-           below to try again.</p>`}
+           below to try again.</p>`
+        }
         <p class="end-screen-detail">${detail}</p>
         <button type="button" id="retry-save" class="jspsych-btn">Try again</button>
       </div>
     `);
     const button = document.getElementById("retry-save");
     if (button) {
-      button.addEventListener('click', () => {
+      button.addEventListener("click", () => {
         button.disabled = true;
         button.textContent = "Sending…";
         retry();
@@ -950,16 +1124,16 @@ async function saveData(data, options) {
   // One POST.  Returns null on success, or a human-readable reason.
   const post = async (body, kind) => {
     try {
-      const response = await fetch('/store?kind=' + encodeURIComponent(kind), {
-        method:  "POST",
-        cache:   "no-cache",
+      const response = await fetch("/store?kind=" + encodeURIComponent(kind), {
+        method: "POST",
+        cache: "no-cache",
         // The body is a JS string, which fetch always encodes as UTF-8, and the
         // server decodes it as UTF-8.  Declaring the charset makes that contract
         // explicit rather than relying on both ends defaulting the same way — it
         // is what keeps typed answers in Arabic, German or any other script
         // intact.
-        headers: {"Content-Type": "text/csv; charset=utf-8"},
-        body:    body
+        headers: { "Content-Type": "text/csv; charset=utf-8" },
+        body: body,
       });
       // fetch only rejects on a network-level failure; an HTTP 413 or 500 comes
       // back as a resolved response and would otherwise be reported as success.
@@ -981,13 +1155,19 @@ async function saveData(data, options) {
   const attempt = async () => {
     if (!trials_done) {
       const failed = await post(data, "results");
-      if (failed) { showFailure(failed, attempt); return false; }
+      if (failed) {
+        showFailure(failed, attempt);
+        return false;
+      }
       trials_done = true;
     }
 
     if (opts.survey) {
       const failed = await post(opts.survey, "survey");
-      if (failed) { showFailure(failed, attempt); return false; }
+      if (failed) {
+        showFailure(failed, attempt);
+        return false;
+      }
     }
 
     showSuccess();
@@ -996,7 +1176,6 @@ async function saveData(data, options) {
 
   return attempt();
 }
-
 
 // ---- 6. Small utilities: timestamps, time zone, CSV ----------------------
 
@@ -1025,13 +1204,28 @@ async function saveData(data, options) {
 // Both can be wrong. The offset is what their machine believes, not a
 // verified location, and nothing here is a geolocation lookup.
 function localTimestamp(d) {
-  const offset_min = -d.getTimezoneOffset();   // minutes east of UTC
+  const offset_min = -d.getTimezoneOffset(); // minutes east of UTC
   const sign = offset_min >= 0 ? "+" : "-";
-  const pad = n => String(Math.floor(Math.abs(n))).padStart(2, "0");
-  return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate())
-    + "T" + pad(d.getHours()) + ":" + pad(d.getMinutes()) + ":" + pad(d.getSeconds())
-    + "." + String(d.getMilliseconds()).padStart(3, "0")
-    + sign + pad(offset_min / 60) + ":" + pad(offset_min % 60);
+  const pad = (n) => String(Math.floor(Math.abs(n))).padStart(2, "0");
+  return (
+    d.getFullYear() +
+    "-" +
+    pad(d.getMonth() + 1) +
+    "-" +
+    pad(d.getDate()) +
+    "T" +
+    pad(d.getHours()) +
+    ":" +
+    pad(d.getMinutes()) +
+    ":" +
+    pad(d.getSeconds()) +
+    "." +
+    String(d.getMilliseconds()).padStart(3, "0") +
+    sign +
+    pad(offset_min / 60) +
+    ":" +
+    pad(offset_min % 60)
+  );
 }
 
 // "Europe/Berlin", "America/New_York", "Asia/Kolkata".  Supported everywhere
@@ -1050,9 +1244,12 @@ function participantTimeZone() {
 // booleans left bare.
 function csvFrom(rows) {
   const headers = Object.keys(rows[0]);
-  const line = row => headers.map(h => {
-    const val = row[h];
-    return (typeof val === 'string') ? `"${val.replace(/"/g, '""')}"` : val;
-  }).join(',');
-  return [headers.join(','), ...rows.map(line)].join('\n');
+  const line = (row) =>
+    headers
+      .map((h) => {
+        const val = row[h];
+        return typeof val === "string" ? `"${val.replace(/"/g, '""')}"` : val;
+      })
+      .join(",");
+  return [headers.join(","), ...rows.map(line)].join("\n");
 }

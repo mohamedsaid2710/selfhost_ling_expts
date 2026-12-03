@@ -1,9 +1,9 @@
 var jsPsychDomSelfPacedReading = (function (jspsych) {
-  'use strict';
+  "use strict";
 
   const info = {
-    name: 'dom-self-paced-reading',
-    version: '3.1.0',
+    name: "dom-self-paced-reading",
+    version: "3.1.0",
     parameters: {
       sentence: {
         type: jspsych.ParameterType.STRING,
@@ -34,44 +34,44 @@ var jsPsychDomSelfPacedReading = (function (jspsych) {
       choices: {
         type: jspsych.ParameterType.KEYS,
         default: [" "],
-      }
+      },
     },
     data: {
       rt: {
         type: jspsych.ParameterType.INT,
-        array: true
+        array: true,
       },
       words: {
         type: jspsych.ParameterType.STRING,
-        array: true
+        array: true,
       },
       sentence: {
-        type: jspsych.ParameterType.STRING
+        type: jspsych.ParameterType.STRING,
       },
       presentation_mode: {
-        type: jspsych.ParameterType.INT
+        type: jspsych.ParameterType.INT,
       },
       input: {
-        type: jspsych.ParameterType.STRING
+        type: jspsych.ParameterType.STRING,
       },
       // The size the sentence was actually rendered at, read back from the
       // page.  The plugin sets no size itself: it comes from style.css.
       font_size_px: {
-        type: jspsych.ParameterType.FLOAT
+        type: jspsych.ParameterType.FLOAT,
       },
       // 1 if the sentence wrapped onto more than one line on this
       // participant's screen, else 0.  Always 0 in mode 3, which only ever
       // shows one word.
       line_break: {
-        type: jspsych.ParameterType.INT
+        type: jspsych.ParameterType.INT,
       },
       // Responses that arrived before the next word had been painted.  These
       // cannot be responses to that word, so they are not timed; the count is
       // logged so that key-mashing is visible during data screening.
       premature_responses: {
-        type: jspsych.ParameterType.INT
-      }
-    }
+        type: jspsych.ParameterType.INT,
+      },
+    },
   };
 
   class DomSelfPacedReadingPlugin {
@@ -86,9 +86,10 @@ var jsPsychDomSelfPacedReading = (function (jspsych) {
         return;
       }
 
-      const words = (Array.isArray(trial.regions) && trial.regions.length > 0)
-        ? trial.regions
-        : trial.sentence.trim().split(/\s+/);
+      const words =
+        Array.isArray(trial.regions) && trial.regions.length > 0
+          ? trial.regions
+          : trial.sentence.trim().split(/\s+/);
       let current_word_index = -1;
       const rts = [];
       let start_time = null;
@@ -101,8 +102,8 @@ var jsPsychDomSelfPacedReading = (function (jspsych) {
       // All presentation (font, size, wrapping, masking, underline) lives in
       // style.css under these classes; the plugin only builds the structure
       // and moves the region classes.
-      const container = document.createElement('div');
-      container.id = 'spr-container';
+      const container = document.createElement("div");
+      container.id = "spr-container";
       container.className = `spr-container spr-mode-${trial.presentation_mode}`;
       display_element.appendChild(container);
 
@@ -115,18 +116,18 @@ var jsPsychDomSelfPacedReading = (function (jspsych) {
       // wraps between words, never inside one.
       const word_elements = [];
       words.forEach((word, index) => {
-        const word_span = document.createElement('span');
+        const word_span = document.createElement("span");
         word_span.id = `spr-word-${index}`;
-        word_span.className = 'spr-word text-after-current-region';
-        const text_span = document.createElement('span');
-        text_span.className = 'spr-word-text';
+        word_span.className = "spr-word text-after-current-region";
+        const text_span = document.createElement("span");
+        text_span.className = "spr-word-text";
         text_span.textContent = word;
         word_span.appendChild(text_span);
         container.appendChild(word_span);
         word_elements.push(word_span);
 
         if (index < words.length - 1) {
-          container.appendChild(document.createTextNode(' '));
+          container.appendChild(document.createTextNode(" "));
         }
       });
 
@@ -136,17 +137,21 @@ var jsPsychDomSelfPacedReading = (function (jspsych) {
       const font_size = parseFloat(getComputedStyle(container).fontSize);
       // Mode 3 removes every non-current word from the layout, so only one
       // word is ever on screen and nothing can wrap.
-      const line_break = trial.presentation_mode === 3 ? 0 :
-        (new Set(word_elements.map(span => span.offsetTop)).size > 1 ? 1 : 0);
+      const line_break =
+        trial.presentation_mode === 3
+          ? 0
+          : new Set(word_elements.map((span) => span.offsetTop)).size > 1
+            ? 1
+            : 0;
 
       const update_display = () => {
         word_elements.forEach((word_span, index) => {
           if (index < current_word_index) {
-            word_span.className = 'spr-word text-before-current-region';
+            word_span.className = "spr-word text-before-current-region";
           } else if (index === current_word_index) {
-            word_span.className = 'spr-word text-current-region';
+            word_span.className = "spr-word text-current-region";
           } else {
-            word_span.className = 'spr-word text-after-current-region';
+            word_span.className = "spr-word text-after-current-region";
           }
         });
       };
@@ -158,10 +163,12 @@ var jsPsychDomSelfPacedReading = (function (jspsych) {
       // Re-enabling input here also replaces the old fixed-millisecond
       // debounce: input is refused exactly while nothing new is visible.
       const arm_input = () => {
-        requestAnimationFrame(() => requestAnimationFrame(() => {
-          start_time = performance.now();
-          accepting_input = true;
-        }));
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() => {
+            start_time = performance.now();
+            accepting_input = true;
+          }),
+        );
       };
 
       const end_trial = () => {
@@ -169,9 +176,11 @@ var jsPsychDomSelfPacedReading = (function (jspsych) {
           this.jsPsych.pluginAPI.cancelKeyboardResponse(keyboard_listener);
         }
         if (touch_area) {
-          touch_events.forEach(type => touch_area.removeEventListener(type, on_touch));
+          touch_events.forEach((type) =>
+            touch_area.removeEventListener(type, on_touch),
+          );
         }
-        document.removeEventListener('keydown', suppress_key_defaults, true);
+        document.removeEventListener("keydown", suppress_key_defaults, true);
 
         const trial_data = {
           rt: rts,
@@ -181,9 +190,9 @@ var jsPsychDomSelfPacedReading = (function (jspsych) {
           input: use_touch ? "touch" : "keyboard",
           font_size_px: font_size,
           line_break: line_break,
-          premature_responses: premature_responses
+          premature_responses: premature_responses,
         };
-        display_element.innerHTML = '';
+        display_element.innerHTML = "";
         this.jsPsych.finishTrial(trial_data);
       };
 
@@ -215,11 +224,11 @@ var jsPsychDomSelfPacedReading = (function (jspsych) {
       const suppress_key_defaults = (event) => {
         if (!Array.isArray(trial.choices)) return;
         const key = event.key.toLowerCase();
-        if (trial.choices.some(choice => choice.toLowerCase() === key)) {
+        if (trial.choices.some((choice) => choice.toLowerCase() === key)) {
           event.preventDefault();
         }
       };
-      document.addEventListener('keydown', suppress_key_defaults, true);
+      document.addEventListener("keydown", suppress_key_defaults, true);
 
       // Touch: an invisible layer over the whole screen (.spr-touch-area in
       // style.css) takes the taps, so a tap anywhere advances and none can
@@ -229,9 +238,11 @@ var jsPsychDomSelfPacedReading = (function (jspsych) {
       // error, so they get touchstart/mousedown instead.  If both fire for
       // one tap, the second arrives before the next paint and is counted as
       // premature, not as a word.
-      const touch_events = window.PointerEvent ? ['pointerdown'] : ['touchstart', 'mousedown'];
+      const touch_events = window.PointerEvent
+        ? ["pointerdown"]
+        : ["touchstart", "mousedown"];
       const on_touch = (event) => {
-        event.preventDefault();  // no zoom, scroll or text selection
+        event.preventDefault(); // no zoom, scroll or text selection
         advance();
       };
 
@@ -240,11 +251,12 @@ var jsPsychDomSelfPacedReading = (function (jspsych) {
       arm_input();
 
       if (use_touch) {
-        touch_area = document.createElement('div');
-        touch_area.className = 'spr-touch-area';
+        touch_area = document.createElement("div");
+        touch_area.className = "spr-touch-area";
         display_element.appendChild(touch_area);
-        touch_events.forEach(type =>
-          touch_area.addEventListener(type, on_touch, { passive: false }));
+        touch_events.forEach((type) =>
+          touch_area.addEventListener(type, on_touch, { passive: false }),
+        );
       } else {
         keyboard_listener = this.jsPsych.pluginAPI.getKeyboardResponse({
           callback_function: advance,

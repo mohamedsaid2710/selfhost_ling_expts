@@ -20,16 +20,16 @@ const jsPsych = initJsPsych({
   on_finish: async function(){
     const trials = jsPsych.data.get().filter({trial_type: "survey-likert"}).csv();
     const survey = surveyRow(jsPsych, {
-      participant_id: participant_id,
-      list: assignment.list,
-      list_assignment: assignment.list_assignment
+      participant_id: PARTICIPANT_ID,
+      list: ASSIGNMENT.list,
+      list_assignment: ASSIGNMENT.list_assignment
     });
     await saveData(trials, survey);
   }
 });
 
-const participant_id = "P" + Math.random().toString(36).substr(2, 8).toUpperCase();
-jsPsych.data.addProperties({ participant_id: participant_id });
+const PARTICIPANT_ID = "P" + Math.random().toString(36).substr(2, 8).toUpperCase();
+jsPsych.data.addProperties({ participant_id: PARTICIPANT_ID });
 
 // Load stimuli:
 
@@ -38,29 +38,29 @@ jsPsych.data.addProperties({ participant_id: participant_id });
 // come from either place, or both:
 //   - the filler file (no List column needed; IDs may be 1, 2, 3, ...)
 //   - rows with List 0 in the target file
-const all_rows = loadStimuli(STIMULUS_FILE);
-const target_sentences = all_rows.filter(row => row[1] !== "0");
-const fillers = [...all_rows.filter(row => row[1] === "0"),
+const ALL_ROWS = loadStimuli(STIMULUS_FILE);
+const TARGET_SENTENCES = ALL_ROWS.filter(row => row[1] !== "0");
+const FILLERS = [...ALL_ROWS.filter(row => row[1] === "0"),
                  ...loadStimuli(FILLER_FILE, { optional: true, filler: true })];
-if (target_sentences.length === 0) {
+if (TARGET_SENTENCES.length === 0) {
   throw new Error(`${STIMULUS_FILE}: no target sentences (every row has List 0).`);
 }
 
 // Compose list: the server hands out Latin square lists in rotation,
 // then the fillers are added and everything is shuffled together.
 
-const assignment = assignedLatinSquareList(target_sentences);
+const ASSIGNMENT = assignedLatinSquareList(TARGET_SENTENCES);
 // `list` is set on each trial below (0 for fillers), not here: properties
 // added here would overwrite the per-trial value.
-jsPsych.data.addProperties({ list_assignment: assignment.list_assignment });
-let stimuli = jsPsych.randomization.shuffle([...assignment.stimuli, ...fillers]);
+jsPsych.data.addProperties({ list_assignment: ASSIGNMENT.list_assignment });
+const STIMULI = jsPsych.randomization.shuffle([...ASSIGNMENT.stimuli, ...FILLERS]);
 
 // Structure of experiment:
 
-let pages = [];
+const PAGES = [];
 
 // Welcome and consent:
-pages.push({
+PAGES.push({
   type: jsPsychExternalHtml,
   url: "consent.html",
   cont_btn: "start_button",
@@ -69,14 +69,14 @@ pages.push({
 });
 
 // Brief survey on English exposure:
-pages.push({
+PAGES.push({
   type: jsPsychHtmlKeyboardResponse,
   choices: [" "],
   stimulus: md(`Before we start, some quick questions about your language background.
 
 Press space bar to proceed.`)});
 
-pages.push({
+PAGES.push({
   type: jsPsychSurveyMultiChoice,
   questions: [
     {
@@ -108,7 +108,7 @@ pages.push({
 });
 
 // Ask native languages:
-pages.push({
+PAGES.push({
   type: jsPsychSurveyText,
   questions: [{prompt: "What are your native languages?", name: "native", required: true},
               {prompt: "What other languages do you speak?", name: "otherlang"}],
@@ -116,7 +116,7 @@ pages.push({
 });
 
 // Instructions for judgment task:
-pages.push({
+PAGES.push({
   type: jsPsychHtmlKeyboardResponse,
   choices: [" "],
   stimulus: md(`**Instructions:** You will see a number of sentences, one at a time, and rate on a 5-point scale how easy or difficult each sentence is to comprehend.  Indicate your choice and then press the "Continue" button to proceed.
@@ -128,8 +128,8 @@ Press space bar to proceed.`)});
 // the optional Condition column of the stimulus file ("NA" without one).
 // `list` in the results is the participant's list for target sentences and
 // 0 for fillers.
-for (const [item, list_label, sentence, question, condition] of stimuli) {
-  pages.push({
+for (const [item, list_label, sentence, question, condition] of STIMULI) {
+  PAGES.push({
     type: jsPsychSurveyLikert,
     questions: [{
       prompt: sentence,
@@ -137,13 +137,13 @@ for (const [item, list_label, sentence, question, condition] of stimuli) {
     data: {
       stimulus: sentence,
       condition: condition ?? "NA",
-      list: list_label === "0" ? 0 : assignment.list
+      list: list_label === "0" ? 0 : ASSIGNMENT.list
     }
   })
 }
 
 // Thank-you screen:
-pages.push({
+PAGES.push({
   type: jsPsychHtmlKeyboardResponse,
   choices: [" "],
   stimulus: md(`You're done.  Thank you!
@@ -151,6 +151,6 @@ pages.push({
 Press space bar to send us the results.`)});
 
 // Run experiment:
-jsPsych.run(pages);
+jsPsych.run(PAGES);
 
 // (setq js-indent-level 2)
