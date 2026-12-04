@@ -812,6 +812,18 @@ function md(markdown) {
   return converter.makeHtml(markdown);
 }
 
+// plugin-survey answers in a fixed order: one entry per question name
+// (skipped ones as null), info boxes (type "html") left out.  Keeps the
+// columns of survey.csv the same for every participant.
+function surveyAnswers(survey_json, response) {
+  const answers = {};
+  for (const element of survey_json.elements) {
+    if (element.type === "html") continue;
+    answers[element.name] = response[element.name] ?? null;
+  }
+  return answers;
+}
+
 // ---- 5. Saving the results -----------------------------------------------
 
 /**

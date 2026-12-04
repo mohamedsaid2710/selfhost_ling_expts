@@ -77,49 +77,72 @@ PAGES.push({
 Press space bar to proceed.`),
 });
 
-PAGES.push({
-  type: jsPsychSurveyMultiChoice,
-  questions: [
+const LANGUAGE_SURVEY = {
+  showQuestionNumbers: "off",
+  completeText: "Continue",
+  elements: [
     {
-      prompt: "Are you fluent in English?",
+      type: "radiogroup",
       name: "fluent",
-      options: ["not fluent", "somewhat fluent", "highly fluent"],
-      required: true,
+      title: "Are you fluent in English?",
+      choices: ["not fluent", "somewhat fluent", "highly fluent"],
+      isRequired: true,
     },
     {
-      prompt: "Do you speak English on a daily basis?",
+      type: "radiogroup",
       name: "spoken",
-      options: ["no", "yes"],
-      required: true,
+      title: "Do you speak English on a daily basis?",
+      choices: ["no", "yes"],
+      isRequired: true,
     },
     {
-      prompt: "Do you read English on a daily basis?",
+      type: "radiogroup",
       name: "reading",
-      options: ["no", "yes"],
-      required: true,
+      title: "Do you read English on a daily basis?",
+      choices: ["no", "yes"],
+      isRequired: true,
     },
     {
-      prompt: "Do you write English on a daily basis?",
+      type: "radiogroup",
       name: "writing",
-      options: ["no", "yes"],
-      required: true,
+      title: "Do you write English on a daily basis?",
+      choices: ["no", "yes"],
+      isRequired: true,
     },
   ],
+};
+
+PAGES.push({
+  type: jsPsychSurvey,
+  survey_json: LANGUAGE_SURVEY,
   data: { trial_part: "survey" },
+  on_finish: (data) => {
+    data.response = surveyAnswers(LANGUAGE_SURVEY, data.response);
+  },
 });
 
 // Ask native languages:
-PAGES.push({
-  type: jsPsychSurveyText,
-  questions: [
+const NATIVE_SURVEY = {
+  showQuestionNumbers: "off",
+  completeText: "Continue",
+  elements: [
     {
-      prompt: "What are your native languages?",
+      type: "text",
       name: "native",
-      required: true,
+      title: "What are your native languages?",
+      isRequired: true,
     },
-    { prompt: "What other languages do you speak?", name: "otherlang" },
+    { type: "text", name: "otherlang", title: "What other languages do you speak?" },
   ],
+};
+
+PAGES.push({
+  type: jsPsychSurvey,
+  survey_json: NATIVE_SURVEY,
   data: { trial_part: "survey" },
+  on_finish: (data) => {
+    data.response = surveyAnswers(NATIVE_SURVEY, data.response);
+  },
 });
 
 // Instructions for judgment task:

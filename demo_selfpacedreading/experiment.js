@@ -153,54 +153,39 @@ const WRONG_DEVICE_TEXT = `
      a computer with a keyboard.</p>`;
 
 // ---- Questionnaire (only if SURVEY_ENABLED) -----------------------------
-// Each field's `name` becomes a column survey_<name>.
+// Each question's `name` becomes a column survey_<name>.
 const SURVEY_INTRO = `**Almost done.** Before we save your responses, please tell us a little about yourself. This helps us describe who took part; it cannot be linked back to you.`;
 
-const SURVEY_FORM = `
-          <div class="survey-form">
-            <div class="survey-row">
-              <label class="survey-label" for="q-age">Age</label>
-              <input id="q-age" type="number" name="age" min="18" max="120" step="1" required>
-            </div>
-
-            <div class="survey-row">
-              <label class="survey-label" for="q-gender">Gender</label>
-              <select id="q-gender" name="gender" required>
-                <option value="">–</option>
-                <option value="female">Female</option>
-                <option value="male">Male</option>
-                <option value="non-binary">Non-binary</option>
-                <option value="prefer_not_to_say">Prefer not to say</option>
-              </select>
-            </div>
-
-            <div class="survey-row">
-              <label class="survey-label" for="q-native_language">Native language(s)</label>
-              <input id="q-native_language" type="text" name="native_language" required>
-            </div>
-
-            <div class="survey-row">
-              <label class="survey-label" for="q-other_languages">Other languages you speak</label>
-              <input id="q-other_languages" type="text" name="other_languages">
-            </div>
-
-            <div class="survey-row">
-              <label class="survey-label" for="q-handedness">Handedness</label>
-              <select id="q-handedness" name="handedness">
-                <option value="">–</option>
-                <option value="right">Right-handed</option>
-                <option value="left">Left-handed</option>
-                <option value="ambidextrous">Ambidextrous</option>
-                <option value="prefer_not_to_say">Prefer not to say</option>
-              </select>
-            </div>
-
-            <div class="survey-row survey-row-wide">
-              <label class="survey-label" for="q-comments">Anything you would like to tell us? (optional)</label>
-              <textarea id="q-comments" name="comments" rows="3"></textarea>
-            </div>
-          </div>
-        `;
+// Questions in SurveyJS format (plugin-survey): https://surveyjs.io/form-library/documentation
+const SURVEY_QUESTIONS = [
+  { type: "text", name: "age", title: "Age", inputType: "number", min: 18, max: 120, step: 1, isRequired: true },
+  {
+    type: "dropdown",
+    name: "gender",
+    title: "Gender",
+    isRequired: true,
+    choices: [
+      { value: "female", text: "Female" },
+      { value: "male", text: "Male" },
+      { value: "non-binary", text: "Non-binary" },
+      { value: "prefer_not_to_say", text: "Prefer not to say" },
+    ],
+  },
+  { type: "text", name: "native_language", title: "Native language(s)", isRequired: true },
+  { type: "text", name: "other_languages", title: "Other languages you speak" },
+  {
+    type: "dropdown",
+    name: "handedness",
+    title: "Handedness",
+    choices: [
+      { value: "right", text: "Right-handed" },
+      { value: "left", text: "Left-handed" },
+      { value: "ambidextrous", text: "Ambidextrous" },
+      { value: "prefer_not_to_say", text: "Prefer not to say" },
+    ],
+  },
+  { type: "comment", name: "comments", title: "Anything you would like to tell us? (optional)", rows: 3 },
+];
 
 // =========================================================================
 // PROGRAM CODE -- no need to edit anything below this line.
@@ -428,15 +413,24 @@ function buildTimeline(study) {
     device,
   );
 
-  // Questionnaire: one page; each input `name` becomes a survey_* column.
+  // Questionnaire: one page; each question `name` becomes a survey_* column.
   if (SURVEY_ENABLED) {
+    const survey_json = {
+      showQuestionNumbers: "off",
+      completeText: "Continue",
+      elements: [
+        { type: "html", name: "survey_intro", html: md(SURVEY_INTRO) },
+        ...SURVEY_QUESTIONS,
+      ],
+    };
     pages.push({
-      type: jsPsychSurveyHtmlForm,
-      preamble: md(SURVEY_INTRO),
-      html: SURVEY_FORM,
-      button_label: "Continue",
+      type: jsPsychSurvey,
+      survey_json: survey_json,
       // on_finish finds this trial by the flag.
       data: { is_survey: true },
+      on_finish: (data) => {
+        data.response = surveyAnswers(survey_json, data.response);
+      },
     });
   }
 
