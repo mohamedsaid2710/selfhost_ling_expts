@@ -209,8 +209,12 @@ async function runExperiment() {
     let study = null;
     const jsPsych = initJsPsych({
       show_progress_bar: true,
-      on_finish: () => finishSession(jsPsych, session, study),
+      // Developer mode (?dev, devmode.js): show the data, send nothing.
+      on_finish: () =>
+        DEV ? devFinish(jsPsych) : finishSession(jsPsych, session, study),
     });
+    // experiment.html?dev: Sequence panel to jump between pages (devmode.js).
+    const DEV = devMode(jsPsych);
 
     // Stop the space bar from scrolling the page.
     preventScrollKeys([ADVANCE_KEY]);
@@ -220,6 +224,7 @@ async function runExperiment() {
       jsPsych,
       files.target_sentences,
       files.fillers,
+      DEV,
     );
     study = {
       ...files,
@@ -230,7 +235,8 @@ async function runExperiment() {
 
     await loadExperimentFont();
 
-    jsPsych.run(buildTimeline(study));
+    const pages = buildTimeline(study);
+    jsPsych.run(DEV ? devSequence(pages, DEV) : pages);
   } catch (e) {
     console.error(e);
     document.body.innerHTML = `<div class="load-error">
@@ -320,9 +326,9 @@ function loadStimulusFiles() {
 
 // ---- 3. This participant's list ----------------------------------------------
 
-function drawParticipantList(jsPsych, target_sentences, fillers) {
+function drawParticipantList(jsPsych, target_sentences, fillers, dev) {
   // The server rotates lists; random list if it is unavailable.
-  const assignment = assignedLatinSquareList(target_sentences);
+  const assignment = assignedLatinSquareList(target_sentences, dev);
   if (!assignment || !assignment.stimuli) {
     throw new Error("Latin square randomization failed to produce a list.");
   }

@@ -552,13 +552,14 @@ function latinSquareLists(target_sentences) {
  * Get the next list in rotation from the server (random list if unavailable).
  * Returns { list_name, list_index, n_lists, assignment, stimuli }.
  */
-function assignedLatinSquareList(target_sentences) {
+// Developer mode (devmode.js): no server call, so the rotation is not counted.
+function assignedLatinSquareList(target_sentences, dev = null) {
   const lists = latinSquareLists(target_sentences);
   // Sort explicitly; Object.keys() order is unreliable for numeric labels.
   const keys = Object.keys(lists).sort(compareLabels);
 
-  let index = null;
-  try {
+  let index = dev ? devPickList(dev, keys.length) - 1 : null;
+  if (!dev) try {
     const request = new XMLHttpRequest();
     request.open("GET", "/get_list?n=" + keys.length, false);
     request.send(null);
@@ -572,7 +573,11 @@ function assignedLatinSquareList(target_sentences) {
     // Handled below.
   }
 
-  const assignment = index === null ? "random_fallback" : "server_rotation";
+  const assignment = dev
+    ? "dev"
+    : index === null
+      ? "random_fallback"
+      : "server_rotation";
   if (index === null) {
     console.warn(
       "List assignment endpoint unavailable; assigning a list at random.",

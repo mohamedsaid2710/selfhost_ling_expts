@@ -21,6 +21,7 @@ Structure:
 - `plugin-dom-self-paced-reading.js`: the jsPsych plugin that presents a sentence word by word and records one reading time per word.
 - `style.css`: how everything looks: font, size, margins, underlines and the three presentation modes.  The font (Inter) is embedded at the end of the file, so the experiment needs no font files and contacts no font service.
 - `helpers.js`: loading the stimulus file, the Latin square, device detection and sending the results to the server.
+- `devmode.js`: developer mode.
 - `target_sentences.tsv`: the stimuli.
 
 ### Computers, phones and tablets
@@ -167,3 +168,4 @@ Because the font size is fixed, whether a sentence wraps depends on the screen w
 - On a computer, mode 2 can be keyed through quickly and the sentence read at the end.  Look for very short, uniform reading times when screening participants.
 - jsPsych, its plugins and showdown are loaded from the unpkg CDN, as in the other demos.
 - The font Inter is licensed under the SIL Open Font License 1.1; the licence text is in `style.css`.
+- Developer mode: open `experiment.html?dev` to jump to any page (see `devmode.js`).  Nothing is saved.

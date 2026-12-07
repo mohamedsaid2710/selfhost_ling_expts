@@ -13,6 +13,7 @@ Currently, the following demo experiments are available:
 - [A super basic Stroop task, good starting point](https://github.com/tmalsburg/selfhost_ling_expts/tree/main/demo_stroop_task)
 - [An acceptability judgment task](https://github.com/tmalsburg/selfhost_ling_expts/tree/main/demo_judgment_task)
 - [A self-paced reading experiment for computers and phones, with three presentation modes](https://github.com/tmalsburg/selfhost_ling_expts/tree/main/demo_selfpacedreading)
+- [A cloze task](https://github.com/tmalsburg/selfhost_ling_expts/tree/main/demo_cloze_task)
 
 To run the demo experiments (detailed instructions and explanations below):
 1. Copy this repository to the server on which you’d like to run the experiment.
@@ -77,6 +78,7 @@ Done. You can now terminate the connection to the server by entering `exit`.  Th
    - `demo_stroop_task`: directory containing the simple stroop task
    - `demo_judgment_task`: directory containing the simple judgment task
    - `demo_selfpacedreading`: directory containing the self-paced reading experiment
+   - `demo_cloze_task`: directory containing the cloze task
    - `demo_recaptcha`: directory containing a demo of how to add a reCAPTCHA
 
    Each experiment directory contains its own `Makefile` for starting and stopping the HTTP server that serves the experiment over the web.
@@ -129,6 +131,7 @@ The server stores one `results_<uuid>.csv` per participant and, for experiments 
 ```
 Rscript R/combine_results.R demo_selfpacedreading/data
 Rscript R/combine_results.R demo_judgment_task/data
+Rscript R/combine_results.R demo_cloze_task/data
 ```
 
 This writes `combined.csv` into that data directory: all participants' rows stacked, with each participant's survey answers added to every one of their rows (matched by `participant_id`), and a column `source_file` naming the file each row came from.  Results files without a `participant_id` column (e.g. from the Stroop demo) get the random part of their file name as `participant_id`.  The script also prints the number of participants per Latin square list, and warns about files it could not read, participants without a survey row, and duplicate submissions.  It uses base R only, so nothing needs to be installed.  Rerun it whenever new data has come in; `combined.csv` is overwritten.

@@ -1,0 +1,19 @@
+ItemID	List	Sentence	Condition
+1	a	The children went outside to fly a %%	high
+1	b	The children went outside to find a %%	low
+2	a	Every morning he drinks a cup of %%	high
+2	b	Every morning he looks at a picture of %%	low
+3	a	She unlocked the door with her %%	high
+3	b	She walked into the room with her %%	low
+4	a	He brushed his %% before going to bed.	high
+4	b	He looked at his %% before going to bed.	low
+5	a	The firefighters put out the %%	high
+5	b	The firefighters talked about the %%	low
+6	a	To pay for the groceries, she took out her %%	high
+6	b	Before leaving the house, she took out her %%	low
+7	a	The farmer milked the %%	high
+7	b	The farmer looked at the %%	low
+8	a	In winter the ground is covered with %%	high
+8	b	In the picture the ground is covered with	low
+101	0	After the long meeting, the manager	filler
+102	0	My grandmother always tells us %% about her childhood.	filler

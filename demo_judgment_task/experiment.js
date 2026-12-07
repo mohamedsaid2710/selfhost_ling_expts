@@ -1,188 +1,544 @@
 // This experiment loosely replicates Gibson & Thomas (1999).
+// Same structure as the self-paced reading and cloze demos; only the trial
+// screen (a 1-5 slider) and the result rows differ.
+
+// =========================================================================
+// YOUR STUDY -- everything in this part can be changed.
+// =========================================================================
+
+// ---- Settings ------------------------------------------------------------
 
 // Stimulus files, without extension (.tsv or .csv).  Fillers are optional.
 const STIMULUS_FILE = "target_sentences";
 const FILLER_FILE = "fillers";
 
-// Set up jsPsych session:
+// Rating scale: one label per point (1, 2, ...).  HTML allowed.
+const RATING_LABELS = ["1<br>easy", "2", "3", "4", "5<br>hard"];
 
-// At the end: ratings -> data/results_<uuid>.csv, survey -> data/survey.csv,
-// linked by participant_id.
-const jsPsych = initJsPsych({
-  show_progress_bar: true,
-  on_finish: async function () {
-    const trials = jsPsych.data
-      .get()
-      .filter({ trial_type: "survey-likert" })
-      .csv();
-    const survey = surveyRow(jsPsych, {
-      participant_id: PARTICIPANT_ID,
-      list: ASSIGNMENT.list,
-      list_assignment: ASSIGNMENT.list_assignment,
-    });
-    await saveData(trials, survey);
-  },
-});
+// Comprehension questions (yes/no) after some sentences.
+// Share of sentences followed by a question (0 = none, 1 = all).
+const QUESTION_PROBABILITY = 0.33;
+// The same for the practice sentences.
+const PRACTICE_QUESTION_PROBABILITY = 1;
+// true = always ask a sentence's own question (QuestionText column).
+const ALWAYS_ASK_ITEM_QUESTIONS = false;
+// Question for sentences without their own (false = only QuestionText).
+const ALLOW_GLOBAL_QUESTIONS = false;
+const GLOBAL_QUESTION_TEXT = "Was this sentence comprehensible?";
+// "yesno" = KEY_YES/KEY_NO, scored against CorrectAnswer; "text" = typed, unscored.
+const QUESTION_RESPONSE_TYPE = "yesno";
+const KEY_YES = "j";
+const KEY_NO = "f";
 
-const PARTICIPANT_ID =
-  "P" + Math.random().toString(36).substr(2, 8).toUpperCase();
-jsPsych.data.addProperties({ participant_id: PARTICIPANT_ID });
+// Devices allowed: "desktop" (keyboard) and/or "mobile" (touch).
+const ALLOWED_DEVICES = ["desktop", "mobile"];
 
-// Load stimuli:
+// Questionnaire after the task.  Don't change during data collection.
+const SURVEY_ENABLED = true;
 
-// Fillers (optional): the filler file and/or rows with List 0.  Not part of
-// the Latin square; list 0 in the results.
-const ALL_ROWS = loadStimuli(STIMULUS_FILE);
-const TARGET_SENTENCES = ALL_ROWS.filter((row) => row[1] !== "0");
-const FILLERS = [
-  ...ALL_ROWS.filter((row) => row[1] === "0"),
-  ...loadStimuli(FILLER_FILE, { optional: true, filler: true }),
+// ---- Practice sentences --------------------------------------------------
+// Shown in this order.  In the results: is_practice = true.
+const PRACTICE_ITEMS = [
+  { sentence: "The cat sat on the mat.", question: "Was the cat on the mat?", answer: "yes" },
+  { sentence: "The dog that the cat that the mouse feared chased barked." },
 ];
-if (TARGET_SENTENCES.length === 0) {
-  throw new Error(
-    `${STIMULUS_FILE}: no target sentences (every row has List 0).`,
-  );
+
+// ---- Texts shown on screen -----------------------------------------------
+
+// First page: study information and consent (HTML), with a checkbox.
+const CONSENT_HTML = `
+  <h2>Welcome to this experiment!</h2>
+  <p>This experiment is conducted by XYZ as part of a project at the
+  Institute of Linguistics of the University of Stuttgart. The study's
+  purpose is to advance our understanding of human language.</p>
+  <ul>
+    <li><strong>Anonymity:</strong> All data is collected anonymously and
+    strictly for academic research purposes.</li>
+    <li><strong>Termination:</strong> You can end the experiment at any time.</li>
+    <li><strong>Inquiries:</strong> You can contact us at address@e-mail.com.
+    We value your feedback and are happy to assist.</li>
+  </ul>`;
+const CONSENT_CHECKBOX = "I agree to take part in this study.";
+const CONSENT_BUTTON = "Start Experiment";
+
+// Filled in from the settings above; nothing to change here.
+const HOW_TO_ANSWER_DESKTOP =
+  QUESTION_RESPONSE_TYPE === "text"
+    ? `Type your answer and press Enter, or click Continue.`
+    : `Press **${KEY_YES.toUpperCase()}** for "Yes" and **${KEY_NO.toUpperCase()}** for "No".`;
+const HOW_TO_ANSWER_MOBILE =
+  QUESTION_RESPONSE_TYPE === "text"
+    ? `Type your answer, then tap **Continue**.`
+    : `Tap **Yes** or **No**.`;
+
+// Markdown.  Computers (space bar) and phones/tablets (button): change both.
+const DESKTOP_TEXTS = {
+  instructions: `**Instructions:** You will see a number of sentences, one at a time, and rate how easy or difficult each sentence is to comprehend.  Move the slider (1 = easy ... 5 = hard), then click "Continue".
+
+After some sentences you will be asked a question about it. ${HOW_TO_ANSWER_DESKTOP}
+
+We start with a few practice sentences.  Press the space bar to proceed.`,
+  break: `The practice is over. We will now start the main experiment.
+
+Press the space bar to begin.`,
+  finish: `You're done.  Thank you!
+
+Press the space bar to send us the results.`,
+};
+
+const MOBILE_TEXTS = {
+  instructions: `**Instructions:** You will see a number of sentences, one at a time, and rate how easy or difficult each sentence is to comprehend.  Move the slider (1 = easy ... 5 = hard), then tap "Continue".
+
+After some sentences you will be asked a question about it. ${HOW_TO_ANSWER_MOBILE}
+
+We start with a few practice sentences.`,
+  instructions_button: "Start the practice",
+  break: `The practice is over. We will now start the main experiment.`,
+  break_button: "Begin",
+  finish: `You're done.  Thank you!`,
+  finish_button: "Send my results",
+};
+
+// Shown after the results are saved.  HTML.
+const END_TITLE = "Thank you for taking part!";
+const END_MESSAGE = `<p>Your data has been recorded. You may now close the browser window.</p>`;
+
+// Shown on a device not in ALLOWED_DEVICES.  HTML.
+const WRONG_DEVICE_TEXT = `
+  <h1>Please use a different device</h1>
+  <p>This study cannot be done on this device.</p>`;
+
+// ---- Questionnaire (only if SURVEY_ENABLED) -----------------------------
+// Each question's `name` becomes a column survey_<name> of survey.csv.
+const SURVEY_INTRO = `**Almost done:** some quick questions about your language background.`;
+
+// SurveyJS format (plugin-survey): https://surveyjs.io/form-library/documentation
+const SURVEY_QUESTIONS = [
+  { type: "radiogroup", name: "fluent", title: "Are you fluent in English?",
+    choices: ["not fluent", "somewhat fluent", "highly fluent"], isRequired: true },
+  { type: "radiogroup", name: "spoken", title: "Do you speak English on a daily basis?",
+    choices: ["no", "yes"], isRequired: true },
+  { type: "radiogroup", name: "reading", title: "Do you read English on a daily basis?",
+    choices: ["no", "yes"], isRequired: true },
+  { type: "radiogroup", name: "writing", title: "Do you write English on a daily basis?",
+    choices: ["no", "yes"], isRequired: true },
+  { type: "text", name: "native", title: "What are your native languages?", isRequired: true },
+  { type: "text", name: "otherlang", title: "What other languages do you speak?" },
+];
+
+// =========================================================================
+// PROGRAM CODE -- no need to edit anything below this line.
+// =========================================================================
+
+async function runExperiment() {
+  const session = startSession();
+  try {
+    if (!ALLOWED_DEVICES.includes(session.device)) {
+      document.body.innerHTML = `<div class="end-screen">${WRONG_DEVICE_TEXT}</div>`;
+      return;
+    }
+
+    let study = null;
+    const jsPsych = initJsPsych({
+      show_progress_bar: true,
+      // Developer mode (?dev, devmode.js): show the data, send nothing.
+      on_finish: () =>
+        DEV ? devFinish(jsPsych) : finishSession(jsPsych, session, study),
+    });
+    // experiment.html?dev: Sequence panel to jump between pages (devmode.js).
+    const DEV = devMode(jsPsych);
+
+    // Stop the space bar from scrolling the page.
+    preventScrollKeys([" "]);
+
+    const files = loadStimulusFiles();
+    const list = drawParticipantList(
+      jsPsych,
+      files.target_sentences,
+      files.fillers,
+      DEV,
+    );
+    study = {
+      ...files,
+      ...list,
+      practice_stimuli: practiceStimuli(),
+      device: session.device,
+    };
+
+    const pages = buildTimeline(study);
+    jsPsych.run(DEV ? devSequence(pages, DEV) : pages);
+  } catch (e) {
+    console.error(e);
+    document.body.innerHTML = `<div class="load-error">
+      <h1>Error loading experiment</h1>
+      <p>${e.message}</p>
+      <p>Please check the console for more details.</p>
+    </div>`;
+  }
 }
 
-// The server rotates lists; fillers are shuffled in.
+// ---- 1. Session ------------------------------------------------------------
 
-const ASSIGNMENT = assignedLatinSquareList(TARGET_SENTENCES);
-// `list` is set per trial below (0 for fillers).
-jsPsych.data.addProperties({ list_assignment: ASSIGNMENT.list_assignment });
-const STIMULI = jsPsych.randomization.shuffle([
-  ...ASSIGNMENT.stimuli,
-  ...FILLERS,
-]);
+function startSession() {
+  const join_date = new Date();
+  return {
+    participant_id: "P" + Math.random().toString(36).substr(2, 8).toUpperCase(),
+    join_time: join_date.toISOString(),
+    join_time_local: localTimestamp(join_date),
+    timezone: participantTimeZone(),
+    start_perf: performance.now(),
+    device: detectDevice(),
+  };
+}
 
-// Structure of experiment:
+// ---- 2. Stimulus files -------------------------------------------------------
 
-const PAGES = [];
+function loadStimulusFiles() {
+  const all_rows = loadStimuli(STIMULUS_FILE);
+  if (!all_rows || all_rows.length === 0) {
+    throw new Error(`Could not load ${STIMULUS_FILE}(.tsv|.csv) or it is empty.`);
+  }
 
-// Welcome and consent:
-PAGES.push({
-  type: jsPsychExternalHtml,
-  url: "consent.html",
-  cont_btn: "start_button",
-  force_refresh: true,
-  execute_script: true,
-});
+  // Fillers (optional): FILLER_FILE and/or rows with List 0.  Not part of the
+  // Latin square; everyone sees all of them; list = 0 in the results.
+  const target_sentences = all_rows.filter((row) => row[1] !== "0");
+  if (target_sentences.length === 0) {
+    throw new Error(`${STIMULUS_FILE}: no target sentences (every row has List 0).`);
+  }
+  const filler_file = loadStimuli(FILLER_FILE, { optional: true, filler: true });
+  const fillers = [...all_rows.filter((row) => row[1] === "0"), ...filler_file];
+  const filler_rows = new Set(fillers);
 
-// Brief survey on English exposure:
-PAGES.push({
-  type: jsPsychHtmlKeyboardResponse,
-  choices: [" "],
-  stimulus:
-    md(`Before we start, some quick questions about your language background.
+  // Extra stimulus columns become stim_<name> columns in the results.
+  const extra_columns = [
+    ...new Set([...(all_rows.extra_columns || []), ...(filler_file.extra_columns || [])]),
+  ];
+  const stimExtras = (trial) => {
+    const out = {};
+    extra_columns.forEach((name) => {
+      out["stim_" + name] = (trial.stim_extra && trial.stim_extra[name]) ?? "NA";
+    });
+    return out;
+  };
+  return { target_sentences, fillers, filler_rows, stimExtras };
+}
 
-Press space bar to proceed.`),
-});
+// ---- 3. This participant's list ----------------------------------------------
 
-const LANGUAGE_SURVEY = {
-  showQuestionNumbers: "off",
-  completeText: "Continue",
-  elements: [
-    {
-      type: "radiogroup",
-      name: "fluent",
-      title: "Are you fluent in English?",
-      choices: ["not fluent", "somewhat fluent", "highly fluent"],
-      isRequired: true,
+function drawParticipantList(jsPsych, target_sentences, fillers, dev) {
+  // The server rotates lists; random list if it is unavailable.
+  const assignment = assignedLatinSquareList(target_sentences, dev);
+  // Shuffle fillers in with the targets.
+  const stimuli = jsPsych.randomization.shuffle([...assignment.stimuli, ...fillers]);
+  return { assignment, stimuli };
+}
+
+function practiceStimuli() {
+  // As stimulus rows: [ItemID, List, Sentence, QuestionText, CorrectAnswer].
+  return PRACTICE_ITEMS.map((item) => [0, "practice", item.sentence, item.question, item.answer]);
+}
+
+// ---- 4. The timeline -----------------------------------------------------------
+
+function buildTimeline(study) {
+  const device = study.device;
+  // A text screen: space bar on computers, a button on phones/tablets.
+  const textScreen = (name) =>
+    device === "mobile"
+      ? {
+          type: jsPsychHtmlButtonResponse,
+          stimulus: md(MOBILE_TEXTS[name]),
+          choices: [MOBILE_TEXTS[name + "_button"]],
+        }
+      : {
+          type: jsPsychHtmlKeyboardResponse,
+          stimulus: md(DESKTOP_TEXTS[name]),
+          choices: [" "],
+        };
+
+  const pages = [];
+
+  // Consent: the checkbox must be ticked to start.
+  pages.push({
+    type: jsPsychSurvey,
+    survey_json: {
+      showQuestionNumbers: "off",
+      completeText: CONSENT_BUTTON,
+      elements: [
+        { type: "html", name: "consent_text", html: CONSENT_HTML },
+        {
+          type: "checkbox",
+          name: "consent",
+          titleLocation: "hidden",
+          choices: [{ value: "yes", text: CONSENT_CHECKBOX }],
+          isRequired: true,
+        },
+      ],
     },
-    {
-      type: "radiogroup",
-      name: "spoken",
-      title: "Do you speak English on a daily basis?",
-      choices: ["no", "yes"],
-      isRequired: true,
-    },
-    {
-      type: "radiogroup",
-      name: "reading",
-      title: "Do you read English on a daily basis?",
-      choices: ["no", "yes"],
-      isRequired: true,
-    },
-    {
-      type: "radiogroup",
-      name: "writing",
-      title: "Do you write English on a daily basis?",
-      choices: ["no", "yes"],
-      isRequired: true,
-    },
-  ],
-};
+  });
 
-PAGES.push({
-  type: jsPsychSurvey,
-  survey_json: LANGUAGE_SURVEY,
-  data: { trial_part: "survey" },
-  on_finish: (data) => {
-    data.response = surveyAnswers(LANGUAGE_SURVEY, data.response);
-  },
-});
+  pages.push(textScreen("instructions"));
+  addSentenceTrials(pages, study.practice_stimuli, true, PRACTICE_QUESTION_PROBABILITY, study, device);
+  pages.push(textScreen("break"));
+  addSentenceTrials(pages, study.stimuli, false, QUESTION_PROBABILITY, study, device);
 
-// Ask native languages:
-const NATIVE_SURVEY = {
-  showQuestionNumbers: "off",
-  completeText: "Continue",
-  elements: [
-    {
-      type: "text",
-      name: "native",
-      title: "What are your native languages?",
-      isRequired: true,
-    },
-    { type: "text", name: "otherlang", title: "What other languages do you speak?" },
-  ],
-};
-
-PAGES.push({
-  type: jsPsychSurvey,
-  survey_json: NATIVE_SURVEY,
-  data: { trial_part: "survey" },
-  on_finish: (data) => {
-    data.response = surveyAnswers(NATIVE_SURVEY, data.response);
-  },
-});
-
-// Instructions for judgment task:
-PAGES.push({
-  type: jsPsychHtmlKeyboardResponse,
-  choices: [" "],
-  stimulus:
-    md(`**Instructions:** You will see a number of sentences, one at a time, and rate on a 5-point scale how easy or difficult each sentence is to comprehend.  Indicate your choice and then press the "Continue" button to proceed.
-
-Press space bar to proceed.`),
-});
-
-// Experimental trials.  Row: [item, list, sentence, question, condition].
-for (const [item, list_label, sentence, question, condition] of STIMULI) {
-  PAGES.push({
-    type: jsPsychSurveyLikert,
-    questions: [
-      {
-        prompt: sentence,
-        labels: ["Easy", "Somewhat easy", "Neutral", "Somewhat hard", "Hard"],
+  // Questionnaire: one page; on_finish finds it by is_survey.
+  if (SURVEY_ENABLED) {
+    const survey_json = {
+      showQuestionNumbers: "off",
+      completeText: "Continue",
+      elements: [{ type: "html", name: "survey_intro", html: md(SURVEY_INTRO) }, ...SURVEY_QUESTIONS],
+    };
+    pages.push({
+      type: jsPsychSurvey,
+      survey_json: survey_json,
+      data: { is_survey: true },
+      on_finish: (data) => {
+        data.response = surveyAnswers(survey_json, data.response);
       },
-    ],
-    data: {
-      stimulus: sentence,
-      condition: condition ?? "NA",
-      list: list_label === "0" ? 0 : ASSIGNMENT.list,
-    },
+    });
+  }
+
+  pages.push(textScreen("finish"));
+  return pages;
+}
+
+// Adds fixation + rating (+ question) per stimulus row to `pages`.
+function addSentenceTrials(pages, stim_list, is_practice, question_probability, study, device) {
+  // Which sentences get a question: drawn once per block, balanced over conditions.
+  const ask = assignQuestionTrials(stim_list, question_probability);
+  validateCorrectAnswers(stim_list);
+  let previous_had_question = null;
+
+  stim_list.forEach((stim, index) => {
+    const sentence = stim[2];
+    const specific_question = stim[3];
+    const correct_answer = normalizeYesNo(stim[4]);
+
+    let question_text = null;
+    let question_is_item_specific = false;
+    if (specific_question) {
+      if (ALWAYS_ASK_ITEM_QUESTIONS || ask[index]) {
+        question_text = specific_question;
+        question_is_item_specific = true;
+      }
+    } else if (ALLOW_GLOBAL_QUESTIONS && ask[index]) {
+      question_text = GLOBAL_QUESTION_TEXT;
+    }
+
+    // Logged on the sentence row and on the question row.
+    const item_data = {
+      item_id: stim[0],
+      list_label: stim[1],
+      condition: stim.condition ?? "NA",
+      sentence: sentence,
+      is_practice: is_practice,
+      is_filler: study.filler_rows.has(stim),
+      stim_extra: stim.extra,
+      question_shown: question_text !== null,
+      prev_question_shown: previous_had_question,
+    };
+
+    // Fixation (not saved).
+    pages.push({
+      type: jsPsychHtmlKeyboardResponse,
+      stimulus: "<p style='text-align: center'>*</p>",
+      choices: "NO_KEYS",
+      trial_duration: 500,
+      record_data: false,
+    });
+
+    // Rating: sentence above a slider.
+    pages.push({
+      type: jsPsychHtmlSliderResponse,
+      // Space below the sentence.
+      stimulus: `<p style="margin-bottom: 50px">${sentence}</p>`,
+      min: 1,
+      max: RATING_LABELS.length,
+      step: 1,
+      slider_start: Math.ceil(RATING_LABELS.length / 2),
+      labels: RATING_LABELS,
+      require_movement: true,
+      button_label: "Continue",
+      data: { ...item_data, is_rating: true },
+    });
+
+    if (question_text) {
+      pages.push(
+        questionPage(question_text, device, {
+          ...item_data,
+          correct_response: question_is_item_specific ? correct_answer : null,
+        }),
+      );
+    }
+    previous_had_question = question_text !== null;
   });
 }
 
-// Thank-you screen:
-PAGES.push({
-  type: jsPsychHtmlKeyboardResponse,
-  choices: [" "],
-  stimulus: md(`You're done.  Thank you!
+// One comprehension question: typed, buttons (phone) or keys (computer).
+function questionPage(question_text, device, item_data) {
+  const data = { ...item_data, is_question: true };
+  const scored_answer = item_data.correct_response;
+  const score = (data, response_text) => {
+    data.response = response_text;
+    if (scored_answer && response_text !== "NA") data.correct = response_text === scored_answer;
+  };
 
-Press space bar to send us the results.`),
-});
+  if (QUESTION_RESPONSE_TYPE === "text") {
+    return {
+      type: jsPsychSurveyText,
+      questions: [{ prompt: `<p>${question_text}</p>`, name: "answer", required: true }],
+      button_label: "Continue",
+      data: data,
+      on_finish: (data) => {
+        const typed = (data.response && data.response.answer) ?? "";
+        data.response = String(typed).trim() === "" ? "NA" : String(typed);
+        data.correct = null; // text answers are not scored
+      },
+    };
+  }
+  if (device === "mobile") {
+    const answers = ["No", "Yes"];
+    return {
+      type: jsPsychHtmlButtonResponse,
+      stimulus: `<p>${question_text}</p>`,
+      choices: answers,
+      data: data,
+      on_finish: (data) => score(data, answers[data.response] ?? "NA"),
+    };
+  }
+  return {
+    type: jsPsychHtmlKeyboardResponse,
+    stimulus: `<p>${question_text}</p>
+      <p><strong>${KEY_NO.toUpperCase()}</strong> = No &nbsp;&nbsp;&nbsp;
+         <strong>${KEY_YES.toUpperCase()}</strong> = Yes</p>`,
+    choices: [KEY_NO, KEY_YES],
+    data: data,
+    on_finish: (data) =>
+      score(data, data.response === KEY_YES ? "Yes" : data.response === KEY_NO ? "No" : "NA"),
+  };
+}
 
-// Run experiment:
-jsPsych.run(PAGES);
+// ---- 5. At the end: results ----------------------------------------------------
 
-// (setq js-indent-level 2)
+async function finishSession(jsPsych, session, study) {
+  const end_date = new Date();
+  const ended = {
+    end_time: end_date.toISOString(),
+    end_time_local: localTimestamp(end_date),
+    total_duration_sec: Math.round((performance.now() - session.start_perf) / 1000),
+  };
+  const raw_data = jsPsych.data.get().values();
+  const rows = buildResultRows(raw_data, session, study, ended);
+  const survey_columns = surveyColumns(raw_data);
+
+  // Questionnaire: one row, linked to the trials by participant_id.
+  const survey_row = Object.keys(survey_columns).length
+    ? csvFrom([
+        {
+          participant_id: session.participant_id,
+          join_time: session.join_time,
+          timezone: session.timezone,
+          ...survey_columns,
+        },
+      ])
+    : null;
+
+  await saveData(rows.length ? csvFrom(rows) : "No experimental data collected.", {
+    title: END_TITLE,
+    message: END_MESSAGE,
+    survey: survey_row,
+  });
+}
+
+// Session-level comprehension scores (non-practice questions), on every row.
+function scoreComprehension(raw_data) {
+  const questions = raw_data.filter((t) => t.is_question === true && !t.is_practice);
+  const answered = questions.filter((t) => t.response !== "NA");
+  const scored = answered.filter((t) => t.correct === true || t.correct === false);
+  const n_correct = scored.filter((t) => t.correct === true).length;
+  return {
+    n_questions_asked: questions.length,
+    n_questions_scored: scored.length,
+    n_questions_correct: n_correct,
+    n_questions_unanswered: questions.length - answered.length,
+    // NA, not 0: no scorable question is not the same as none correct.
+    accuracy: scored.length ? Math.round((1000 * n_correct) / scored.length) / 1000 : "NA",
+  };
+}
+
+// The questionnaire answers, one survey_<name> column per question.
+function surveyColumns(raw_data) {
+  const survey_trial = raw_data.find((trial) => trial.is_survey === true);
+  const columns = {};
+  if (survey_trial && survey_trial.response) {
+    for (const [field, value] of Object.entries(survey_trial.response)) {
+      columns["survey_" + field] =
+        value === null || value === undefined || String(value).trim() === "" ? "NA" : value;
+    }
+  }
+  return columns;
+}
+
+// One row per rating and one per question.
+function buildResultRows(raw_data, session, study, ended) {
+  const { assignment, stimExtras } = study;
+  const scores = scoreComprehension(raw_data);
+  const rows = [];
+
+  const shared = (trial) => ({
+    participant_id: session.participant_id,
+    join_time: session.join_time,
+    end_time: ended.end_time,
+    join_time_local: session.join_time_local,
+    end_time_local: ended.end_time_local,
+    timezone: session.timezone,
+    total_duration_sec: ended.total_duration_sec,
+    ...scores,
+    list: trial.is_filler ? 0 : assignment.list_name,
+    list_assignment: assignment.assignment,
+    device: session.device,
+    viewport_width_px: window.innerWidth,
+    trial_index: trial.trial_index,
+    item_id: trial.item_id,
+    list_label: trial.list_label,
+    condition: trial.condition,
+    is_practice: trial.is_practice,
+    is_filler: trial.is_filler,
+    question_shown: trial.question_shown,
+    prev_question_shown: trial.prev_question_shown ?? "NA",
+    sentence: trial.sentence,
+  });
+
+  raw_data.forEach((trial) => {
+    if (trial.is_rating) {
+      rows.push({
+        ...shared(trial),
+        type: "RATING",
+        rating: trial.response,
+        rt: Math.round(trial.rt),
+        response: "",
+        correct: "",
+        ...stimExtras(trial),
+      });
+    } else if (trial.is_question) {
+      rows.push({
+        ...shared(trial),
+        type: "QUESTION",
+        rating: "",
+        rt: Number.isFinite(trial.rt) ? Math.round(trial.rt) : "NA",
+        response: trial.response ?? "NA",
+        correct: trial.correct === true ? "true" : trial.correct === false ? "false" : "NA",
+        ...stimExtras(trial),
+      });
+    }
+  });
+  return rows;
+}
+
+// Start once the page is built (the scripts load in <head>).
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", runExperiment);
+} else {
+  runExperiment();
+}

@@ -10,7 +10,7 @@ Example:
 3. The ancient manuscript that the grad student who the new card catalog had confused a great deal was missing a page.	
 4. The ancient manuscript that the grad student who the new card catalog had confused a great deal was studying in the library.	
 
-To run the experiment execute `make start`.  For detailed instructions see [here](https://github.com/tmalsburg/selfhost_ling_expts).  Results will be stored in the subdirectory `data`: the ratings in one file per participant (`results_<uuid>.csv`, one row per sentence) and the language-background questions in `survey.csv` (one row per participant), linked by `participant_id`.  To combine all participants into one file with their survey answers added, run `Rscript R/combine_results.R demo_judgment_task/data` from the top of the repository; it writes `data/combined.csv`.  Lists of the Latin square design are handed out in rotation by the server (`/get_list` in `server.py`), so the number of participants per list differs by at most one.  `data/list_counter.txt` shows, for each list, how many participants started it and how many completed it (sent their data); the difference is the dropouts.  The columns `list` and `list_assignment` in the results record which list a participant saw and whether it came from the rotation (`server_rotation`) or, if the server lacks that route, from a random draw (`random_fallback`).  Delete `data/list_counter.txt` to restart the rotation for a new study.
+Test the experiment with `make start`; for data collection on the server use `make install`.  For detailed instructions see [here](https://github.com/tmalsburg/selfhost_ling_expts).  Results will be stored in the subdirectory `data`: the ratings in one file per participant (`results_<uuid>.csv`, one row per sentence (`type` RATING: `rating`, `rt`) and per question (`type` QUESTION: `response`, `correct`)) and the language-background questions in `survey.csv` (one row per participant), linked by `participant_id`.  To combine all participants into one file with their survey answers added, run `Rscript R/combine_results.R demo_judgment_task/data` from the top of the repository; it writes `data/combined.csv`.  Lists of the Latin square design are handed out in rotation by the server (`/get_list` in `server.py`), so the number of participants per list differs by at most one.  `data/list_counter.txt` shows, for each list, how many participants started it and how many completed it (sent their data); the difference is the dropouts.  The columns `list` and `list_assignment` in the results record which list a participant saw and whether it came from the rotation (`server_rotation`) or, if the server lacks that route, from a random draw (`random_fallback`).  Delete `data/list_counter.txt` to restart the rotation for a new study.
 
 ### Stimuli
 
@@ -23,10 +23,11 @@ The columns are the same as in the self-paced reading demo, so one stimulus file
 | ItemID | yes | Item number or name (`1`, `F01`) |
 | List | yes | The Latin square variant of the item, e.g. `a`–`d` or `1`–`4` |
 | Sentence | yes | The sentence |
-| QuestionText | no | Not used by this experiment |
+| QuestionText | no | Yes/no question asked after the sentence (share set by `QUESTION_PROBABILITY`) |
+| CorrectAnswer | no | `yes`/`no`, to score the question |
 | Condition | no | A descriptive name for the variant (`grammatical`, `missing-VP2`); recorded in the `condition` column of the results (`NA` without it), not used for the Latin square |
 
-Without a header row the columns are read in the order ItemID, List, Sentence, QuestionText; Condition needs a header row.  With a header row the columns may be in any order, and names are matched without regard to case, spaces or underscores (`ItemID`, `item_id`, `Item ID`; German and Arabic names are recognised too).  A row without ItemID, List or Sentence stops the experiment with an error naming the row.
+Without a header row the columns are read in the order ItemID, List, Sentence, QuestionText, CorrectAnswer; Condition needs a header row.  With a header row the columns may be in any order, and names are matched without regard to case, spaces or underscores (`ItemID`, `item_id`, `Item ID`; German and Arabic names are recognised too).  A row without ItemID, List or Sentence stops the experiment with an error naming the row.
 
 **Target sentences** (`target_sentences.tsv`), without a header row, tab-separated:
 
@@ -74,10 +75,12 @@ List `0` is therefore reserved for fillers and cannot be used as a Latin square 
 
 Structure:
 - `experiment.html` is boring: it only loads the experiment.
-- `experiment.js`: This is where the experiment is defined.
-- `style.css`: Customization of jsPsych appearance.
-- `helpers.js`: Some helper functions for loading stimuli from `.tsv` or `.csv`, creating the Latin square, and for sending the results back to the server.
+- `experiment.js`: This is where the experiment is defined (settings at the top).
+- `devmode.js`: Developer mode.
+- `helpers.js`: Loading stimuli, Latin square, questions, saving; the same file as in the self-paced reading and cloze demos.
 - `target_sentences.tsv`: Is where the stimuli are stored.
 - `fillers.tsv` or `fillers.csv` (optional): Filler sentences, shown to every participant.
+
+Developer mode: open `experiment.html?dev` to jump to any page (see `devmode.js`).  Nothing is saved.
 
 The experiment is served with the script `server.py` described [here](https://github.com/tmalsburg/selfhost_ling_expts).

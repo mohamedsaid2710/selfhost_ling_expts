@@ -6,6 +6,7 @@
     <script src="https://unpkg.com/@jspsych/plugin-html-keyboard-response@2.2.0"></script>
     <script src="https://unpkg.com/@jspsych/plugin-image-keyboard-response@2.2.0"></script>
     <script src="https://unpkg.com/@jspsych/plugin-preload@2.1.0"></script>
+    <script src="devmode.js"></script>
     <link
       href="https://unpkg.com/jspsych@8.4.0/css/jspsych.css"
       rel="stylesheet"
@@ -30,9 +31,13 @@
     /* initialize jsPsych */
     const jsPsych = initJsPsych({
       on_finish: async function () {
+        if (DEV) return devFinish(jsPsych); // developer mode: send nothing
         await saveData(jsPsych.data.get().csv());
       },
     });
+
+    /* experiment.html?dev: Sequence panel to jump between pages (devmode.js) */
+    const DEV = devMode(jsPsych);
 
     /* preload images */
     const PRELOAD = {
@@ -137,6 +142,6 @@
       TEST_PROCEDURE,
       DEBRIEF_BLOCK,
     ];
-    jsPsych.run(TIMELINE);
+    jsPsych.run(DEV ? devSequence(TIMELINE, DEV) : TIMELINE);
   </script>
 </html>
