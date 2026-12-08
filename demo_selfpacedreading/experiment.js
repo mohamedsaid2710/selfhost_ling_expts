@@ -23,8 +23,6 @@ const ADVANCE_KEY = " "; // key that shows the next word (" " = space bar)
 const QUESTION_PROBABILITY = 0.33;
 // The same for the practice sentences.
 const PRACTICE_QUESTION_PROBABILITY = 1;
-// true = always ask a sentence's own question (QuestionText column).
-const ALWAYS_ASK_ITEM_QUESTIONS = false;
 // Question for sentences without their own (false = none).
 const ALLOW_GLOBAL_QUESTIONS = true;
 const GLOBAL_QUESTION_TEXT = "Was this sentence comprehensible?";
@@ -36,11 +34,8 @@ const KEY_NO = "f"; // are generated from these two
 // Devices allowed: "desktop" (keyboard) and/or "mobile" (touch).
 const ALLOWED_DEVICES = ["desktop", "mobile"];
 
-// Questionnaire after the reading task.  Don't change during data collection.
-const SURVEY_ENABLED = true;
-
 // ---- Practice sentences --------------------------------------------------
-// Shown in this order.  In the results: item_id 0, list_label "practice".
+// Shown in this order.  In the results: item_id 0, version "practice".
 const PRACTICE_ITEMS = [
   { sentence: "The cat sat on the mat.", question: "Was the cat on the mat?" },
   {
@@ -55,10 +50,6 @@ const PRACTICE_ITEMS = [
 // (DESKTOP_TEXTS) and phones/tablets (MOBILE_TEXTS): change both.
 
 // Filled in from the settings above; nothing to change here.
-const KEYS_USED =
-  QUESTION_RESPONSE_TYPE === "text"
-    ? ""
-    : ` (Space, ${KEY_NO.toUpperCase()}, ${KEY_YES.toUpperCase()})`;
 const HOW_TO_ANSWER_DESKTOP =
   QUESTION_RESPONSE_TYPE === "text"
     ? `- Type your answer into the box and press Enter, or use the Continue button.`
@@ -68,23 +59,26 @@ const HOW_TO_ANSWER_MOBILE =
     ? `- Type your answer into the box, then tap **Continue**.`
     : `- To answer, tap **Yes** or **No**.`;
 
-// About the study (first screen).
-const STUDY_INFO = `This survey is **conducted** by STUDENT X as part of a project at the Institute of Linguistics of the University of Stuttgart. The study's purpose is to advance our understanding of human language.
-
-- **Anonymity:** All data is collected anonymously and strictly for academic research purposes. We are committed to maintaining your privacy.
-- **Eligibility:** Participation is open to individuals who are 18 years of age or older.
-- **Inquiries:** Should you have any questions or comments, do not hesitate to reach out to us via email at address@e-mail.com. We value your feedback and are here to assist.`;
+// First page: study information and consent (HTML), with a checkbox.
+const CONSENT_HTML = `
+  <h2>Welcome to this experiment!</h2>
+  <p>This experiment is conducted by XYZ as part of a project at the
+  Institute of Linguistics of the University of Stuttgart. The study's
+  purpose is to advance our understanding of human language.</p>
+  <ul>
+    <li><strong>Anonymity:</strong> All data is collected anonymously and
+    strictly for academic research purposes.</li>
+    <li><strong>Eligibility:</strong> Participation is open to individuals who are
+    18 years of age or older.</li>
+    <li><strong>Termination:</strong> You can end the experiment at any time.</li>
+    <li><strong>Inquiries:</strong> You can contact us at address@e-mail.com.
+    We value your feedback and are happy to assist.</li>
+  </ul>`;
+const CONSENT_CHECKBOX = "I agree to take part in this study.";
+const CONSENT_BUTTON = "Start Experiment";
 
 // ---- Computer (keyboard) ----
 const DESKTOP_TEXTS = {
-  // Study information and consent.
-  welcome: `#Welcome to this survey.
-
-${STUDY_INFO}
-- **How to take part:** You will use your keyboard${KEYS_USED}.
-
-**Consent:** If you agree to participate under these conditions, please press the space bar to proceed.`,
-
   // Task instructions.
   instructions: `**Instructions:**
 You will be presented with a text on your screen, one word at a time.
@@ -111,16 +105,9 @@ Press the space bar to send us the results. Please wait for the confirmation bef
 
 // ---- Phone/tablet (tapping); `button` is the button label ----
 const MOBILE_TEXTS = {
-  welcome: `#Welcome to this survey.
-
-${STUDY_INFO}
-- **How to take part:** You will tap the screen. Please hold your phone upright and keep it that way until the end.
-
-**Consent:** If you agree to participate under these conditions, please tap the button below to proceed.`,
-  welcome_button: "I agree",
-
   instructions: `**Instructions:**
 You will be presented with a text on your screen, one word at a time.
+- Please hold your phone upright and keep it that way until the end.
 - To move to the next word, **tap anywhere on the screen**.
 - After **some** of the sentences, you will be asked a question about the sentence.
 - There is no way to tell in advance which sentences are followed by a question, so please read every one carefully.
@@ -152,7 +139,7 @@ const WRONG_DEVICE_TEXT = `
   <p>This study cannot be done on this device. Please open the same link on
      a computer with a keyboard.</p>`;
 
-// ---- Questionnaire (only if SURVEY_ENABLED) -----------------------------
+// ---- Questionnaire (step "survey") ---------------------------------------
 // Each question's `name` becomes a column survey_<name>.
 const SURVEY_INTRO = `**Almost done.** Before we save your responses, please tell us a little about yourself. This helps us describe who took part; it cannot be linked back to you.`;
 
@@ -186,6 +173,11 @@ const SURVEY_QUESTIONS = [
   },
   { type: "comment", name: "comments", title: "Anything you would like to tell us? (optional)", rows: 3 },
 ];
+
+// ---- Order of the experiment ---------------------------------------------
+// The steps, in order: move, remove or repeat them (e.g. "survey" first).
+// Steps: "consent", "instructions", "practice", "break", "trials", "survey", "finish".
+const TIMELINE = ["consent", "instructions", "practice", "break", "trials", "survey", "finish"];
 
 // =========================================================================
 // PROGRAM CODE -- no need to edit anything below this line.
@@ -280,13 +272,13 @@ function loadStimulusFiles() {
     );
   }
 
-  // Fillers (optional): FILLER_FILE and/or rows with List 0.  Not part of the
+  // Fillers (optional): FILLER_FILE and/or rows with Version 0.  Not part of the
   // Latin square; everyone sees all of them; `list = 0` in the results.
   const target_sentences = all_rows.filter((row) => row[1] !== "0");
   target_sentences.extra_columns = all_rows.extra_columns;
   if (target_sentences.length === 0) {
     throw new Error(
-      `${STIMULUS_FILE}: no target sentences (every row has List 0).`,
+      `${STIMULUS_FILE}: no target sentences (every row has Version 0).`,
     );
   }
   const filler_file = loadStimuli(FILLER_FILE, {
@@ -317,7 +309,7 @@ function loadStimulusFiles() {
   };
   if (fillers.length > 0) {
     console.info(
-      `${fillers.length} filler sentences loaded (List 0); shown to every participant.`,
+      `${fillers.length} filler sentences loaded (Version 0); shown to every participant.`,
     );
   }
 
@@ -342,7 +334,7 @@ function drawParticipantList(jsPsych, target_sentences, fillers, dev) {
 }
 
 function practiceStimuli() {
-  // PRACTICE_ITEMS as stimulus rows: [ItemID, List, Sentence, QuestionText].
+  // PRACTICE_ITEMS as stimulus rows: [ItemID, Version, Sentence, QuestionText].
   return PRACTICE_ITEMS.map((item) =>
     item.question === undefined
       ? [0, "practice", item.sentence]
@@ -393,56 +385,73 @@ function buildTimeline(study) {
           choices: [" "],
         };
 
-  // Structure of experiment:
-  let pages = [];
-
-  pages.push(textScreen("welcome"));
-  pages.push(textScreen("instructions"));
-
-  addSentenceTrials(
-    pages,
-    study.practice_stimuli,
-    true,
-    PRACTICE_QUESTION_PROBABILITY,
-    study.filler_rows,
-    device,
-  );
-
-  pages.push(textScreen("break"));
-
-  addSentenceTrials(
-    pages,
-    study.stimuli,
-    false,
-    QUESTION_PROBABILITY,
-    study.filler_rows,
-    device,
-  );
+  // Consent: the checkbox must be ticked to start.
+  const consent = {
+    type: jsPsychSurvey,
+    survey_json: {
+      showQuestionNumbers: "off",
+      completeText: CONSENT_BUTTON,
+      elements: [
+        { type: "html", name: "consent_text", html: CONSENT_HTML },
+        {
+          type: "checkbox",
+          name: "consent",
+          titleLocation: "hidden",
+          choices: [{ value: "yes", text: CONSENT_CHECKBOX }],
+          isRequired: true,
+        },
+      ],
+    },
+  };
 
   // Questionnaire: one page; each question `name` becomes a survey_* column.
-  if (SURVEY_ENABLED) {
-    const survey_json = {
-      showQuestionNumbers: "off",
-      completeText: "Continue",
-      elements: [
-        { type: "html", name: "survey_intro", html: md(SURVEY_INTRO) },
-        ...SURVEY_QUESTIONS,
-      ],
-    };
-    pages.push({
-      type: jsPsychSurvey,
-      survey_json: survey_json,
-      // on_finish finds this trial by the flag.
-      data: { is_survey: true },
-      on_finish: (data) => {
-        data.response = surveyAnswers(survey_json, data.response);
-      },
-    });
+  const survey_json = {
+    showQuestionNumbers: "off",
+    completeText: "Continue",
+    elements: [
+      { type: "html", name: "survey_intro", html: md(SURVEY_INTRO) },
+      ...SURVEY_QUESTIONS,
+    ],
+  };
+  const survey = {
+    type: jsPsychSurvey,
+    survey_json: survey_json,
+    // on_finish finds this trial by the flag.
+    data: { is_survey: true },
+    on_finish: (data) => {
+      data.response = surveyAnswers(survey_json, data.response);
+    },
+  };
+
+  const sentences = (stim_list, is_practice, probability) => {
+    const out = [];
+    addSentenceTrials(out, stim_list, is_practice, probability, study.filler_rows, device);
+    return out;
+  };
+
+  // The pages of each step in TIMELINE.
+  const steps = {
+    consent: () => [consent],
+    instructions: () => [textScreen("instructions")],
+    practice: () => sentences(study.practice_stimuli, true, PRACTICE_QUESTION_PROBABILITY),
+    break: () => [textScreen("break")],
+    trials: () => sentences(study.stimuli, false, QUESTION_PROBABILITY),
+    survey: () => [survey],
+    finish: () => [textScreen("finish")],
+  };
+  return timelineFromSteps(steps);
+}
+
+// TIMELINE (names) -> pages; an unknown name stops with an error.
+function timelineFromSteps(steps) {
+  const unknown = TIMELINE.filter((name) => !(name in steps));
+  if (unknown.length > 0) {
+    throw new Error(
+      `TIMELINE: unknown step(s) ${unknown.join(", ")}. ` +
+        `Steps: ${Object.keys(steps).join(", ")}.`,
+    );
   }
-
-  pages.push(textScreen("finish"));
-
-  return pages;
+  return TIMELINE.flatMap((name) => steps[name]());
 }
 
 // Adds fixation + sentence (+ question) per stimulus row to `pages`.
@@ -480,7 +489,7 @@ function addSentenceTrials(
     let question_text = null;
     let question_is_item_specific = false;
     if (specific_question) {
-      if (ALWAYS_ASK_ITEM_QUESTIONS || ask[index]) {
+      if (ask[index]) {
         question_text = specific_question;
         question_is_item_specific = true;
       }
@@ -513,7 +522,7 @@ function addSentenceTrials(
       choices: [ADVANCE_KEY],
       data: {
         item_id: id,
-        list_label: list_label,
+        version: list_label,
         condition: cond,
         is_practice: is_practice,
         is_filler: is_filler,
@@ -528,7 +537,7 @@ function addSentenceTrials(
       // on_finish finds questions by `is_question`: set it on every question trial.
       const question_data = {
         item_id: id,
-        list_label: list_label,
+        version: list_label,
         condition: cond,
         is_practice: is_practice,
         is_filler: is_filler,
@@ -789,7 +798,7 @@ function buildResultRows(raw_data, session, study, ended) {
     n_questions_unanswered: n_questions_unanswered,
     accuracy: accuracy,
     // 0 = filler.
-    list: trial.is_filler ? 0 : assignment.list_name,
+    list: assignment.list_name,
     list_assignment: assignment.assignment,
     // Display context.
     font_size_px: session_font_size,
@@ -801,7 +810,7 @@ function buildResultRows(raw_data, session, study, ended) {
     trial_index: trial.trial_index,
     item_id: trial.item_id ?? "",
     // Latin square condition (column 2).
-    list_label: trial.list_label ?? "NA",
+    version: trial.version ?? "NA",
     // Optional Condition column; NA if absent.
     condition: trial.condition ?? "NA",
     is_practice: trial.is_practice ?? false,
@@ -828,6 +837,8 @@ function buildResultRows(raw_data, session, study, ended) {
           type: "WORD",
           word_pos: i + 1,
           word: word,
+          // Screen line of this word (1, 2, ...); see line_break.
+          line: trial.lines ? trial.lines[i] : "NA",
           // NA, not 0, for a missing reading time.
           rt: rts[i] ?? "NA",
           response: "",
@@ -851,6 +862,7 @@ function buildResultRows(raw_data, session, study, ended) {
         type: "QUESTION",
         word_pos: "",
         word: "",
+        line: "",
         rt: Number.isFinite(trial.rt) ? Math.round(trial.rt) : "NA",
         response: trial.response ?? "NA",
         correct: is_correct,

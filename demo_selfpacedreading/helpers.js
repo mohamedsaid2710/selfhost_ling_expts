@@ -207,7 +207,7 @@ function normalizeColumnName(name) {
 }
 
 /**
- * If the first row names ItemID, List and Sentence (fillers: no List), return
+ * If the first row names ItemID, Version and Sentence (fillers: no Version), return
  * each field's column index; otherwise null (columns are positional).
  */
 function detectHeader(cells, filler) {
@@ -270,7 +270,7 @@ function parseDelimited(content, delimiter, opts) {
   const filler = opts.filler === true;
   const header = opts.header === false ? null : detectHeader(rows[0], filler);
   const body = header ? rows.slice(1) : rows;
-  // No header: ItemID, List, Sentence, QuestionText, CorrectAnswer (fillers: no List).
+  // No header: ItemID, Version, Sentence, QuestionText, CorrectAnswer (fillers: no Version).
   const positions =
     header ||
     (filler && !hasFillerListColumn(body)
@@ -322,7 +322,7 @@ function parseDelimited(content, delimiter, opts) {
   const out = [];
   body.forEach((cells, n) => {
     const id = parseItemId(at(cells, "item_id"));
-    // Fillers are always List 0.
+    // Fillers are always Version 0.
     const list_label = filler ? "0" : at(cells, "list");
     const sentence = at(cells, "sentence");
     // Header files only.
@@ -370,7 +370,7 @@ function parseDelimited(content, delimiter, opts) {
       `${label}: ${skipped.length} row(s) skipped — ` +
         (filler
           ? `ItemID and Sentence are`
-          : `ItemID, List and Sentence are all`) +
+          : `ItemID, Version and Sentence are all`) +
         ` required:\n` +
         skipped.join("\n"),
     );
@@ -443,7 +443,7 @@ function headerHint() {
     "  ItemID:   " +
     STIMULUS_COLUMN_ALIASES.item_id.join(", ") +
     "\n" +
-    "  List:     " +
+    "  Version:  " +
     STIMULUS_COLUMN_ALIASES.list.join(", ") +
     "\n" +
     "  Sentence: " +
@@ -467,7 +467,7 @@ function checkLatinSquare(target_sentences) {
     );
   }
 
-  // Same List labels per item:
+  // Same Version labels per item:
   const labelsByItem = new Map();
   target_sentences.forEach((sentence) => {
     if (!labelsByItem.has(sentence[0])) {
@@ -485,16 +485,16 @@ function checkLatinSquare(target_sentences) {
   ) {
     throw new Error(
       "Latin square design looks unbalanced: every ItemID must carry the same " +
-        "set of List labels." +
+        "set of Version labels." +
         headerHint(),
     );
   }
 
-  // Each List label once per item:
+  // Each Version label once per item:
   const firstEntry = labelsByItem.values().next().value;
   if (new Set(firstEntry).size < firstEntry.length) {
     throw new Error(
-      "At least one List label appears multiple times per item." + headerHint(),
+      "At least one Version label appears multiple times per item." + headerHint(),
     );
   }
 
@@ -503,7 +503,7 @@ function checkLatinSquare(target_sentences) {
   const n_labels = firstEntry.length;
   if (n_items % n_labels !== 0) {
     console.warn(
-      `${n_items} items over ${n_labels} List labels: the labels cannot be ` +
+      `${n_items} items over ${n_labels} Version labels: the labels cannot be ` +
         `balanced within a list. Use a multiple of ${n_labels} items.`,
     );
   }
@@ -514,7 +514,7 @@ function checkLatinSquare(target_sentences) {
 function latinSquareLists(target_sentences) {
   const [items, labels] = checkLatinSquare(target_sentences);
 
-  // Sort by ItemID, then List label (compareLabels: IDs may be strings).
+  // Sort by ItemID, then Version label (compareLabels: IDs may be strings).
   target_sentences.sort((a, b) => {
     if (a[0] !== b[0]) return compareLabels(a[0], b[0]);
     return compareLabels(a[1], b[1]);
@@ -561,12 +561,14 @@ function assignedLatinSquareList(target_sentences, dev = null) {
   let index = dev ? devPickList(dev, keys.length) - 1 : null;
   if (!dev) try {
     const request = new XMLHttpRequest();
-    request.open("GET", "/get_list?n=" + keys.length, false);
+    // hb=1: this page can send a heartbeat (see startHeartbeat).
+    request.open("GET", "/get_list?n=" + keys.length + "&hb=1", false);
     request.send(null);
     if (request.status === 200) {
       const parsed = parseInt(request.responseText, 10);
       if (Number.isInteger(parsed) && parsed >= 0 && parsed < keys.length) {
         index = parsed;
+        startHeartbeat(request.getResponseHeader("X-List-Token"));
       }
     }
   } catch (e) {
@@ -586,7 +588,7 @@ function assignedLatinSquareList(target_sentences, dev = null) {
   }
 
   return {
-    // Name lists by position (L1, L2, ...) so they cannot be confused with List labels.
+    // Name lists by position (L1, L2, ...) so they cannot be confused with Version labels.
     list_name: "L" + (index + 1),
     list_key: keys[index],
     list_index: index,
@@ -594,6 +596,32 @@ function assignedLatinSquareList(target_sentences, dev = null) {
     assignment: assignment,
     stimuli: lists[keys[index]],
   };
+}
+
+// Heartbeat (hosting servers that send X-List-Token, e.g. exphost): while the
+// page is open it tells the server every 30 s that the participant is still
+// there, so a participant who closed the page is noticed within minutes and
+// their list is given to the next participant.  Without the header nothing
+// is sent.  Stopped once the results are saved.
+let LIST_TOKEN = null;
+let HEARTBEAT = null;
+
+function startHeartbeat(token) {
+  if (!token) return;
+  LIST_TOKEN = token;
+  const ping = () =>
+    fetch("/alive?t=" + encodeURIComponent(token), {
+      method: "POST",
+      cache: "no-store",
+      keepalive: true,
+    }).catch(() => {});
+  ping();
+  HEARTBEAT = setInterval(ping, 30000);
+}
+
+function stopHeartbeat() {
+  if (HEARTBEAT) clearInterval(HEARTBEAT);
+  HEARTBEAT = null;
 }
 
 // ---- 3. Comprehension questions ------------------------------------------
@@ -880,7 +908,9 @@ async function saveData(data, options) {
   // One POST.  Returns null on success, or a human-readable reason.
   const post = async (body, kind) => {
     try {
-      const response = await fetch("/store?kind=" + encodeURIComponent(kind), {
+      // t: which list assignment these results complete (heartbeat servers).
+      const token = LIST_TOKEN ? "&t=" + encodeURIComponent(LIST_TOKEN) : "";
+      const response = await fetch("/store?kind=" + encodeURIComponent(kind) + token, {
         method: "POST",
         cache: "no-cache",
         // UTF-8 on both ends keeps non-Latin answers intact.
@@ -919,6 +949,7 @@ async function saveData(data, options) {
       }
     }
 
+    stopHeartbeat();
     showSuccess();
     return true;
   };

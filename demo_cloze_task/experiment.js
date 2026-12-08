@@ -20,9 +20,7 @@ const BLANK_MESSAGE = "Please type a word into the box.";
 // Share of sentences followed by a question (0 = none, 1 = all).
 const QUESTION_PROBABILITY = 0;
 // The same for the practice sentences.
-const PRACTICE_QUESTION_PROBABILITY = 0;
-// true = always ask a sentence's own question (QuestionText column).
-const ALWAYS_ASK_ITEM_QUESTIONS = false;
+const PRACTICE_QUESTION_PROBABILITY = 1;
 // Question for sentences without their own (false = only QuestionText).
 const ALLOW_GLOBAL_QUESTIONS = false;
 const GLOBAL_QUESTION_TEXT = "Was this sentence comprehensible?";
@@ -34,13 +32,10 @@ const KEY_NO = "f";
 // Devices allowed: "desktop" (keyboard) and/or "mobile" (touch).
 const ALLOWED_DEVICES = ["desktop", "mobile"];
 
-// Questionnaire after the task.  Don't change during data collection.
-const SURVEY_ENABLED = true;
-
 // ---- Practice sentences --------------------------------------------------
 // Shown in this order.  In the results: is_practice = true.
 const PRACTICE_ITEMS = [
-  { sentence: "The sky is %%" },
+  { sentence: "The sky is %%. "} ,
   { sentence: "Every morning I brush my %% before breakfast." },
 ];
 
@@ -55,6 +50,8 @@ const CONSENT_HTML = `
   <ul>
     <li><strong>Anonymity:</strong> All data is collected anonymously and
     strictly for academic research purposes.</li>
+    <li><strong>Eligibility:</strong> Participation is open to individuals who are
+    18 years of age or older.</li>
     <li><strong>Termination:</strong> You can end the experiment at any time.</li>
     <li><strong>Inquiries:</strong> You can contact us at address@e-mail.com.
     We value your feedback and are happy to assist.</li>
@@ -74,7 +71,8 @@ const HOW_TO_ANSWER_MOBILE =
 
 // Markdown.  Computers (space bar) and phones/tablets (button): change both.
 // Shown only if there are questions.
-const QUESTIONS_ON = QUESTION_PROBABILITY > 0 || PRACTICE_QUESTION_PROBABILITY > 0;
+const QUESTIONS_ON =
+  QUESTION_PROBABILITY > 0 || PRACTICE_QUESTION_PROBABILITY > 0;
 
 const DESKTOP_TEXTS = {
   instructions: `**Instructions:** You will see incomplete sentences, one at a time.  Type the ONE word that you think fits best into the box, then press Enter or click "Continue".
@@ -112,22 +110,64 @@ const WRONG_DEVICE_TEXT = `
   <h1>Please use a different device</h1>
   <p>This study cannot be done on this device.</p>`;
 
-// ---- Questionnaire (only if SURVEY_ENABLED) -----------------------------
+// ---- Questionnaire (step "survey") ---------------------------------------
 // Each question's `name` becomes a column survey_<name> of survey.csv.
 const SURVEY_INTRO = `**Almost done:** some quick questions about your language background.`;
 
 // SurveyJS format (plugin-survey): https://surveyjs.io/form-library/documentation
 const SURVEY_QUESTIONS = [
-  { type: "radiogroup", name: "fluent", title: "Are you fluent in English?",
-    choices: ["not fluent", "somewhat fluent", "highly fluent"], isRequired: true },
-  { type: "radiogroup", name: "spoken", title: "Do you speak English on a daily basis?",
-    choices: ["no", "yes"], isRequired: true },
-  { type: "radiogroup", name: "reading", title: "Do you read English on a daily basis?",
-    choices: ["no", "yes"], isRequired: true },
-  { type: "radiogroup", name: "writing", title: "Do you write English on a daily basis?",
-    choices: ["no", "yes"], isRequired: true },
-  { type: "text", name: "native", title: "What are your native languages?", isRequired: true },
-  { type: "text", name: "otherlang", title: "What other languages do you speak?" },
+  {
+    type: "radiogroup",
+    name: "fluent",
+    title: "Are you fluent in English?",
+    choices: ["not fluent", "somewhat fluent", "highly fluent"],
+    isRequired: true,
+  },
+  {
+    type: "radiogroup",
+    name: "spoken",
+    title: "Do you speak English on a daily basis?",
+    choices: ["no", "yes"],
+    isRequired: true,
+  },
+  {
+    type: "radiogroup",
+    name: "reading",
+    title: "Do you read English on a daily basis?",
+    choices: ["no", "yes"],
+    isRequired: true,
+  },
+  {
+    type: "radiogroup",
+    name: "writing",
+    title: "Do you write English on a daily basis?",
+    choices: ["no", "yes"],
+    isRequired: true,
+  },
+  {
+    type: "text",
+    name: "native",
+    title: "What are your native languages?",
+    isRequired: true,
+  },
+  {
+    type: "text",
+    name: "otherlang",
+    title: "What other languages do you speak?",
+  },
+];
+
+// ---- Order of the experiment ---------------------------------------------
+// The steps, in order: move, remove or repeat them (e.g. "survey" first).
+// Steps: "consent", "instructions", "practice", "break", "trials", "survey", "finish".
+const TIMELINE = [
+  "consent",
+  "instructions",
+  "practice",
+  "break",
+  "trials",
+  "survey",
+  "finish",
 ];
 
 // =========================================================================
@@ -200,27 +240,38 @@ function startSession() {
 function loadStimulusFiles() {
   const all_rows = loadStimuli(STIMULUS_FILE);
   if (!all_rows || all_rows.length === 0) {
-    throw new Error(`Could not load ${STIMULUS_FILE}(.tsv|.csv) or it is empty.`);
+    throw new Error(
+      `Could not load ${STIMULUS_FILE}(.tsv|.csv) or it is empty.`,
+    );
   }
 
-  // Fillers (optional): FILLER_FILE and/or rows with List 0.  Not part of the
+  // Fillers (optional): FILLER_FILE and/or rows with Version 0.  Not part of the
   // Latin square; everyone sees all of them; list = 0 in the results.
   const target_sentences = all_rows.filter((row) => row[1] !== "0");
   if (target_sentences.length === 0) {
-    throw new Error(`${STIMULUS_FILE}: no target sentences (every row has List 0).`);
+    throw new Error(
+      `${STIMULUS_FILE}: no target sentences (every row has Version 0).`,
+    );
   }
-  const filler_file = loadStimuli(FILLER_FILE, { optional: true, filler: true });
+  const filler_file = loadStimuli(FILLER_FILE, {
+    optional: true,
+    filler: true,
+  });
   const fillers = [...all_rows.filter((row) => row[1] === "0"), ...filler_file];
   const filler_rows = new Set(fillers);
 
   // Extra stimulus columns become stim_<name> columns in the results.
   const extra_columns = [
-    ...new Set([...(all_rows.extra_columns || []), ...(filler_file.extra_columns || [])]),
+    ...new Set([
+      ...(all_rows.extra_columns || []),
+      ...(filler_file.extra_columns || []),
+    ]),
   ];
   const stimExtras = (trial) => {
     const out = {};
     extra_columns.forEach((name) => {
-      out["stim_" + name] = (trial.stim_extra && trial.stim_extra[name]) ?? "NA";
+      out["stim_" + name] =
+        (trial.stim_extra && trial.stim_extra[name]) ?? "NA";
     });
     return out;
   };
@@ -233,13 +284,22 @@ function drawParticipantList(jsPsych, target_sentences, fillers, dev) {
   // The server rotates lists; random list if it is unavailable.
   const assignment = assignedLatinSquareList(target_sentences, dev);
   // Shuffle fillers in with the targets.
-  const stimuli = jsPsych.randomization.shuffle([...assignment.stimuli, ...fillers]);
+  const stimuli = jsPsych.randomization.shuffle([
+    ...assignment.stimuli,
+    ...fillers,
+  ]);
   return { assignment, stimuli };
 }
 
 function practiceStimuli() {
-  // As stimulus rows: [ItemID, List, Sentence, QuestionText, CorrectAnswer].
-  return PRACTICE_ITEMS.map((item) => [0, "practice", item.sentence, item.question, item.answer]);
+  // As stimulus rows: [ItemID, Version, Sentence, QuestionText, CorrectAnswer].
+  return PRACTICE_ITEMS.map((item) => [
+    0,
+    "practice",
+    item.sentence,
+    item.question,
+    item.answer,
+  ]);
 }
 
 // ---- 4. The timeline -----------------------------------------------------------
@@ -260,10 +320,8 @@ function buildTimeline(study) {
           choices: [" "],
         };
 
-  const pages = [];
-
   // Consent: the checkbox must be ticked to start.
-  pages.push({
+  const consent = {
     type: jsPsychSurvey,
     survey_json: {
       showQuestionNumbers: "off",
@@ -279,36 +337,67 @@ function buildTimeline(study) {
         },
       ],
     },
-  });
-
-  pages.push(textScreen("instructions"));
-  addSentenceTrials(pages, study.practice_stimuli, true, PRACTICE_QUESTION_PROBABILITY, study, device);
-  pages.push(textScreen("break"));
-  addSentenceTrials(pages, study.stimuli, false, QUESTION_PROBABILITY, study, device);
+  };
 
   // Questionnaire: one page; on_finish finds it by is_survey.
-  if (SURVEY_ENABLED) {
-    const survey_json = {
-      showQuestionNumbers: "off",
-      completeText: "Continue",
-      elements: [{ type: "html", name: "survey_intro", html: md(SURVEY_INTRO) }, ...SURVEY_QUESTIONS],
-    };
-    pages.push({
-      type: jsPsychSurvey,
-      survey_json: survey_json,
-      data: { is_survey: true },
-      on_finish: (data) => {
-        data.response = surveyAnswers(survey_json, data.response);
-      },
-    });
-  }
+  const survey_json = {
+    showQuestionNumbers: "off",
+    completeText: "Continue",
+    elements: [
+      { type: "html", name: "survey_intro", html: md(SURVEY_INTRO) },
+      ...SURVEY_QUESTIONS,
+    ],
+  };
+  const survey = {
+    type: jsPsychSurvey,
+    survey_json: survey_json,
+    data: { is_survey: true },
+    on_finish: (data) => {
+      data.response = surveyAnswers(survey_json, data.response);
+    },
+  };
 
-  pages.push(textScreen("finish"));
-  return pages;
+  const sentences = (stim_list, is_practice, probability) => {
+    const out = [];
+    addSentenceTrials(out, stim_list, is_practice, probability, study, device);
+    return out;
+  };
+
+  // The pages of each step in TIMELINE.
+  const steps = {
+    consent: () => [consent],
+    instructions: () => [textScreen("instructions")],
+    practice: () =>
+      sentences(study.practice_stimuli, true, PRACTICE_QUESTION_PROBABILITY),
+    break: () => [textScreen("break")],
+    trials: () => sentences(study.stimuli, false, QUESTION_PROBABILITY),
+    survey: () => [survey],
+    finish: () => [textScreen("finish")],
+  };
+  return timelineFromSteps(steps);
+}
+
+// TIMELINE (names) -> pages; an unknown name stops with an error.
+function timelineFromSteps(steps) {
+  const unknown = TIMELINE.filter((name) => !(name in steps));
+  if (unknown.length > 0) {
+    throw new Error(
+      `TIMELINE: unknown step(s) ${unknown.join(", ")}. ` +
+        `Steps: ${Object.keys(steps).join(", ")}.`,
+    );
+  }
+  return TIMELINE.flatMap((name) => steps[name]());
 }
 
 // Adds fixation + cloze (+ question) per stimulus row to `pages`.
-function addSentenceTrials(pages, stim_list, is_practice, question_probability, study, device) {
+function addSentenceTrials(
+  pages,
+  stim_list,
+  is_practice,
+  question_probability,
+  study,
+  device,
+) {
   // Which sentences get a question: drawn once per block, balanced over conditions.
   const ask = assignQuestionTrials(stim_list, question_probability);
   validateCorrectAnswers(stim_list);
@@ -322,7 +411,7 @@ function addSentenceTrials(pages, stim_list, is_practice, question_probability, 
     let question_text = null;
     let question_is_item_specific = false;
     if (specific_question) {
-      if (ALWAYS_ASK_ITEM_QUESTIONS || ask[index]) {
+      if (ask[index]) {
         question_text = specific_question;
         question_is_item_specific = true;
       }
@@ -333,7 +422,7 @@ function addSentenceTrials(pages, stim_list, is_practice, question_probability, 
     // Logged on the sentence row and on the question row.
     const item_data = {
       item_id: stim[0],
-      list_label: stim[1],
+      version: stim[1],
       condition: stim.condition ?? "NA",
       sentence: sentence,
       is_practice: is_practice,
@@ -371,7 +460,10 @@ function addSentenceTrials(pages, stim_list, is_practice, question_probability, 
         const button = document.getElementById("finish_cloze_button");
         if (!button) return; // simulation without a screen
         button.classList.add("jspsych-btn"); // same look as other buttons
-        button.insertAdjacentHTML("afterend", '<p id="cloze-blank-note" style="color:#b00"></p>');
+        button.insertAdjacentHTML(
+          "afterend",
+          '<p id="cloze-blank-note" style="color:#b00"></p>',
+        );
         document.querySelectorAll("#jspsych-content input").forEach((input) => {
           input.addEventListener("keydown", (e) => {
             if (first_key === null) first_key = performance.now() - start;
@@ -405,13 +497,16 @@ function questionPage(question_text, device, item_data) {
   const scored_answer = item_data.correct_response;
   const score = (data, response_text) => {
     data.response = response_text;
-    if (scored_answer && response_text !== "NA") data.correct = response_text === scored_answer;
+    if (scored_answer && response_text !== "NA")
+      data.correct = response_text === scored_answer;
   };
 
   if (QUESTION_RESPONSE_TYPE === "text") {
     return {
       type: jsPsychSurveyText,
-      questions: [{ prompt: `<p>${question_text}</p>`, name: "answer", required: true }],
+      questions: [
+        { prompt: `<p>${question_text}</p>`, name: "answer", required: true },
+      ],
       button_label: "Continue",
       data: data,
       on_finish: (data) => {
@@ -439,7 +534,14 @@ function questionPage(question_text, device, item_data) {
     choices: [KEY_NO, KEY_YES],
     data: data,
     on_finish: (data) =>
-      score(data, data.response === KEY_YES ? "Yes" : data.response === KEY_NO ? "No" : "NA"),
+      score(
+        data,
+        data.response === KEY_YES
+          ? "Yes"
+          : data.response === KEY_NO
+            ? "No"
+            : "NA",
+      ),
   };
 }
 
@@ -450,7 +552,9 @@ async function finishSession(jsPsych, session, study) {
   const ended = {
     end_time: end_date.toISOString(),
     end_time_local: localTimestamp(end_date),
-    total_duration_sec: Math.round((performance.now() - session.start_perf) / 1000),
+    total_duration_sec: Math.round(
+      (performance.now() - session.start_perf) / 1000,
+    ),
   };
   const raw_data = jsPsych.data.get().values();
   const rows = buildResultRows(raw_data, session, study, ended);
@@ -468,18 +572,25 @@ async function finishSession(jsPsych, session, study) {
       ])
     : null;
 
-  await saveData(rows.length ? csvFrom(rows) : "No experimental data collected.", {
-    title: END_TITLE,
-    message: END_MESSAGE,
-    survey: survey_row,
-  });
+  await saveData(
+    rows.length ? csvFrom(rows) : "No experimental data collected.",
+    {
+      title: END_TITLE,
+      message: END_MESSAGE,
+      survey: survey_row,
+    },
+  );
 }
 
 // Session-level comprehension scores (non-practice questions), on every row.
 function scoreComprehension(raw_data) {
-  const questions = raw_data.filter((t) => t.is_question === true && !t.is_practice);
+  const questions = raw_data.filter(
+    (t) => t.is_question === true && !t.is_practice,
+  );
   const answered = questions.filter((t) => t.response !== "NA");
-  const scored = answered.filter((t) => t.correct === true || t.correct === false);
+  const scored = answered.filter(
+    (t) => t.correct === true || t.correct === false,
+  );
   const n_correct = scored.filter((t) => t.correct === true).length;
   return {
     n_questions_asked: questions.length,
@@ -487,7 +598,9 @@ function scoreComprehension(raw_data) {
     n_questions_correct: n_correct,
     n_questions_unanswered: questions.length - answered.length,
     // NA, not 0: no scorable question is not the same as none correct.
-    accuracy: scored.length ? Math.round((1000 * n_correct) / scored.length) / 1000 : "NA",
+    accuracy: scored.length
+      ? Math.round((1000 * n_correct) / scored.length) / 1000
+      : "NA",
   };
 }
 
@@ -498,7 +611,9 @@ function surveyColumns(raw_data) {
   if (survey_trial && survey_trial.response) {
     for (const [field, value] of Object.entries(survey_trial.response)) {
       columns["survey_" + field] =
-        value === null || value === undefined || String(value).trim() === "" ? "NA" : value;
+        value === null || value === undefined || String(value).trim() === ""
+          ? "NA"
+          : value;
     }
   }
   return columns;
@@ -519,13 +634,13 @@ function buildResultRows(raw_data, session, study, ended) {
     timezone: session.timezone,
     total_duration_sec: ended.total_duration_sec,
     ...scores,
-    list: trial.is_filler ? 0 : assignment.list_name,
+    list: assignment.list_name,
     list_assignment: assignment.assignment,
     device: session.device,
     viewport_width_px: window.innerWidth,
     trial_index: trial.trial_index,
     item_id: trial.item_id,
-    list_label: trial.list_label,
+    version: trial.version,
     condition: trial.condition,
     is_practice: trial.is_practice,
     is_filler: trial.is_filler,
@@ -554,7 +669,12 @@ function buildResultRows(raw_data, session, study, ended) {
         rt: Number.isFinite(trial.rt) ? Math.round(trial.rt) : "NA",
         first_key_rt: "",
         response: trial.response ?? "NA",
-        correct: trial.correct === true ? "true" : trial.correct === false ? "false" : "NA",
+        correct:
+          trial.correct === true
+            ? "true"
+            : trial.correct === false
+              ? "false"
+              : "NA",
         ...stimExtras(trial),
       });
     }

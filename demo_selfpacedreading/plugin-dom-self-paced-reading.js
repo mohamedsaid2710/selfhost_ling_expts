@@ -57,6 +57,11 @@ var jsPsychDomSelfPacedReading = (function (jspsych) {
       line_break: {
         type: jspsych.ParameterType.INT,
       },
+      // Line of each word on screen (1 = first line); all 1 in mode 3.
+      lines: {
+        type: jspsych.ParameterType.INT,
+        array: true,
+      },
       // Presses before the next word was painted (not timed, only counted).
       premature_responses: {
         type: jspsych.ParameterType.INT,
@@ -124,6 +129,13 @@ var jsPsychDomSelfPacedReading = (function (jspsych) {
             ? 1
             : 0;
 
+      // Line of each word: rank of its vertical position.
+      const tops = [...new Set(word_elements.map((span) => span.offsetTop))].sort((a, b) => a - b);
+      const lines =
+        trial.presentation_mode === 3
+          ? word_elements.map(() => 1)
+          : word_elements.map((span) => tops.indexOf(span.offsetTop) + 1);
+
       const update_display = () => {
         word_elements.forEach((word_span, index) => {
           if (index < current_word_index) {
@@ -166,6 +178,7 @@ var jsPsychDomSelfPacedReading = (function (jspsych) {
           input: use_touch ? "touch" : "keyboard",
           font_size_px: font_size,
           line_break: line_break,
+          lines: lines,
           premature_responses: premature_responses,
         };
         display_element.innerHTML = "";

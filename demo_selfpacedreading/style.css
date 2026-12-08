@@ -120,6 +120,14 @@ body,
   text-align: center;
 }
 
+/* Except inside the consent and questionnaire pages (SurveyJS), which look the
+   same as in the other demos. */
+.jspsych-content .sd-html h1,
+.jspsych-content .sd-html h2,
+.jspsych-content .sd-html h3 {
+  text-align: left;
+}
+
 /* Phones/tablets: instruction text 16-20px (sentences are unaffected). */
 .device-mobile .jspsych-content {
   font-size: clamp(16px, 4.5vw, 20px);

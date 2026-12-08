@@ -118,7 +118,7 @@ n_participants <- length(unique(trials$participant_id))
 message("Wrote ", nrow(trials), " rows from ", n_participants,
         " participant(s) to ", out_path)
 
-# Participants per list (filler rows, list 0, not counted).
+# Participants per list (rows with list 0, from older files, not counted).
 if ("list" %in% names(trials)) {
   lists <- unique(trials[!trials$list %in% c("0", 0, NA), c("participant_id", "list")])
   message("Participants per list:")

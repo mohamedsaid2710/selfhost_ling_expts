@@ -50,17 +50,16 @@ All settings are at the top of `experiment.js`:
 | `ADVANCE_KEY` | `" "` | Key that shows the next word |
 | `QUESTION_PROBABILITY` | `0.33` | Share of sentences followed by a comprehension question |
 | `PRACTICE_QUESTION_PROBABILITY` | `1` | The same for the practice sentences |
-| `ALWAYS_ASK_ITEM_QUESTIONS` | `false` | `true` = always ask a sentence's own question (see below) |
 | `ALLOW_GLOBAL_QUESTIONS` | `true` | Sentences without their own question get `GLOBAL_QUESTION_TEXT` |
 | `GLOBAL_QUESTION_TEXT` | `"Was this sentence comprehensible?"` | The general question |
 | `QUESTION_RESPONSE_TYPE` | `"yesno"` | `"yesno"` (scored) or `"text"` (typed answer, not scored) |
 | `KEY_YES` / `KEY_NO` | `"j"` / `"f"` | Answer keys on a computer |
 | `ALLOWED_DEVICES` | `["desktop", "mobile"]` | Computers, phones/tablets or both |
-| `SURVEY_ENABLED` | `true` | Short questionnaire (age, gender, languages, handedness, comments) after the reading task |
+| `TIMELINE` | consent … finish | The steps in order; move, remove or repeat them (e.g. drop `"survey"`) |
 
 Font, size, line width and colours are set at the top of `style.css` (`--spr-font-size`, `--spr-margin-fraction`, …).
 
-**Questions follow a random subset of sentences**, because a question after every sentence changes how the sentences are read.  The subset is drawn per participant but stratified by condition: every condition gets the same number of questions.  With the 12 items and 4 conditions here, every participant answers exactly 4 questions in the main part, one per condition.  `ALWAYS_ASK_ITEM_QUESTIONS` should stay `false`, otherwise the number of questions depends on how many rows of the stimulus file carry a question.
+**Questions follow a random subset of sentences**, because a question after every sentence changes how the sentences are read.  The subset is drawn per participant but stratified by condition: every condition gets the same number of questions.  With the 12 items and 4 conditions here, every participant answers exactly 4 questions in the main part, one per condition.
 
 The instructions and the on-screen key labels are generated from `KEY_YES`, `KEY_NO` and `ADVANCE_KEY`, so they always match the keys that are scored.
 
@@ -68,18 +67,18 @@ The instructions and the on-screen key labels are generated from `KEY_YES`, `KEY
 
 The file names are set at the top of `experiment.js`: `STIMULUS_FILE` (default `"target_sentences"`) and `FILLER_FILE` (default `"fillers"`), without extension.  The experiment uses `<name>.tsv` or, if there is none, `<name>.csv`.  The delimiter (tab or comma) is detected from the file's content, and quoted fields with commas inside are read correctly.
 
-The columns are the same as in the judgment demo, so one stimulus file works in both.  Three are required, **ItemID**, **List** and **Sentence**, and three are optional:
+The columns are the same as in the judgment demo, so one stimulus file works in both.  Three are required, **ItemID**, **Version** and **Sentence**, and three are optional:
 
 | Column | Required | Content |
 | :--- | :---: | :--- |
 | ItemID | yes | Item number or name (`1`, `F01`) |
-| List | yes | The Latin square variant of the item, e.g. `a`–`d` or `1`–`4` |
+| Version | yes | The variant of the item, e.g. `a`–`d` or `1`–`4`; the code rotates the variants into the participant lists (the old name `List` still works) |
 | Sentence | yes | The sentence |
 | QuestionText | no | A comprehension question for this item |
 | CorrectAnswer | no | `Yes`/`No` (also `y`/`n`, `1`/`0`, `true`/`false`, `ja`/`nein`); makes the question count towards accuracy |
 | Condition | no | A descriptive name for the variant (`garden-path`); recorded, not used for the Latin square |
 
-Without a header row the first five columns are read in this order (ItemID, List, Sentence, QuestionText, CorrectAnswer), as in the earlier jsPsych version; Condition and any further columns need a header row.  With a header row the columns may be in any order, and names are matched without regard to case, spaces or underscores (`ItemID`, `item_id`, `Item ID`; German and Arabic names are recognised too).  Further columns are copied into the results as `stim_<name>`, which is a convenient way to carry per-item variables such as norming ratings into the analysis.
+Without a header row the first five columns are read in this order (ItemID, Version, Sentence, QuestionText, CorrectAnswer), as in the earlier jsPsych version; Condition and any further columns need a header row.  With a header row the columns may be in any order, and names are matched without regard to case, spaces or underscores (`ItemID`, `item_id`, `Item ID`; German and Arabic names are recognised too).  Further columns are copied into the results as `stim_<name>`, which is a convenient way to carry per-item variables such as norming ratings into the analysis.
 
 **Target sentences** (`target_sentences.tsv`), without a header row, tab-separated:
 
@@ -91,18 +90,18 @@ Without a header row the first five columns are read in this order (ItemID, List
 The same with a header row, comma-separated (`target_sentences.csv`), with the optional Condition column:
 
 ```
-ItemID,List,Condition,Sentence,QuestionText,CorrectAnswer
+ItemID,Version,Condition,Sentence,QuestionText,CorrectAnswer
 01,a,grammatical,The ancient manuscript that the grad student who the new card catalog had confused a great deal was studying in the library was missing a page.,Was a page missing?,Yes
 01,b,missing-VP1,The ancient manuscript that the grad student who the new card catalog was studying in the library was missing a page.,Was a page missing?,Yes
 ```
 
-The number of lists follows the number of variants per item, so a design with 2, 3, 6 or 8 conditions needs no change to the code.  Every item needs every List label exactly once, and conditions are balanced within each list when the number of items is a multiple of the number of List labels; the browser console warns otherwise.
+The number of lists follows the number of variants per item, so a design with 2, 3, 6 or 8 conditions needs no change to the code.  Every item needs every Version label exactly once, and conditions are balanced within each list when the number of items is a multiple of the number of Version labels; the browser console warns otherwise.
 
 **Regions:** words in curly braces are shown and timed as one unit: `the man who {I saw} left`.
 
-**Fillers** (optional) are not part of the Latin square: every participant sees every filler, mixed in with the targets, and fillers carry `list` 0 (and `list_label` 0) in the results.  They can go in either place, or both:
+**Fillers** (optional) are not part of the Latin square: every participant sees every filler, mixed in with the targets, and fillers carry `is_filler` true (and `version` 0) in the results.  They can go in either place, or both:
 
-- **The filler file** (`fillers.tsv` or `fillers.csv`).  It needs **no List column**: without a header row it is read as ItemID, Sentence, QuestionText, CorrectAnswer.  Filler IDs may be plain numbers (`1`, `2`, `3`, …), even the same numbers as target items; `list` 0 tells them apart.
+- **The filler file** (`fillers.tsv` or `fillers.csv`).  It needs **no Version column**: without a header row it is read as ItemID, Sentence, QuestionText, CorrectAnswer.  Filler IDs may be plain numbers (`1`, `2`, `3`, …), even the same numbers as target items; `is_filler` tells them apart.
 
   ```
   1	The children, tired after the trip, fell asleep in the car.	Were the children tired?	Yes
@@ -117,15 +116,15 @@ The number of lists follows the number of variants per item, so a design with 2,
   2,The letter that the secretary typed was sent the next morning.,,
   ```
 
-- **The target file**, for a study that keeps targets and fillers together: give the filler rows **List `0`**.
+- **The target file**, for a study that keeps targets and fillers together: give the filler rows **Version `0`**.
 
   ```
-  ItemID,List,Sentence,QuestionText,CorrectAnswer
+  ItemID,Version,Sentence,QuestionText,CorrectAnswer
   01,a,The ancient manuscript that the grad student who the new card catalog had confused a great deal was studying in the library was missing a page.,Was a page missing?,Yes
   1,0,"The children, tired after the trip, fell asleep in the car.",Were the children tired?,Yes
   ```
 
-List `0` is therefore reserved for fillers and cannot be used as a Latin square label.  Filler files in the older layout with a List column (e.g. `F01	filler	…`) are still read correctly.  Fillers with a QuestionText and CorrectAnswer count towards comprehension accuracy like targets.
+Version `0` is therefore reserved for fillers and cannot be used as a Latin square label.  Filler files in the older layout with a List column (e.g. `F01	filler	…`) are still read correctly.  Fillers with a QuestionText and CorrectAnswer count towards comprehension accuracy like targets.
 
 ### Results
 
@@ -147,13 +146,14 @@ The most important columns:
 | `device` | `desktop` (computer) or `mobile` (phone or tablet) |
 | `presentation_mode` | The mode this participant saw (always `3` on phones) |
 | `list` | The participant's list, `L1`…`Ln`; **`0` marks a filler** |
-| `item_id`, `list_label`, `condition` | The item and its variant |
+| `item_id`, `version`, `condition` | The item and its variant |
 | `is_practice` | `true` for the practice sentences (`item_id` 0) |
 | `type` | `WORD` or `QUESTION` |
 | `word_pos`, `word`, `rt` | Position, word (or region) and reading time in ms |
 | `response`, `correct` | Answer to a question and whether it was correct |
 | `question_shown`, `prev_question_shown` | Whether this sentence, and the one before, was followed by a question |
 | `line_break` | `1` if the sentence wrapped onto a second line on this participant's screen |
+| `line` | Screen line of the word (`1`, `2`, …), so you can see where the sentence wrapped |
 | `accuracy`, `n_questions_*` | The participant's comprehension score, repeated on every row |
 | `premature_responses` | Key presses or taps that came before the next word was on screen |
 | `font_size_px`, `viewport_width_px`, `device_pixel_ratio` | The participant's screen |

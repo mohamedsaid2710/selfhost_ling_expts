@@ -124,6 +124,28 @@ Things to know:
 - While an experiment is installed, `make start` and `make test` refuse to run and say why.
 - Changes to the experiment's files (stimuli, `experiment.js`, …) take effect immediately.  After changing `server.py`, or which Python is used (see `RUNNER` below), run `make install` again.
 
+## Stimulus files (judgment, self-paced reading, cloze)
+
+The three sentence experiments read the same format: `target_sentences.tsv` (or `.csv`), one row per version of an item, with a header row.
+
+| Column | Required | Content |
+| --- | --- | --- |
+| ItemID | yes | `1`, `2`, … |
+| Version | yes | The version of the item: `a`–`d` or `1`–`4` (`0` = filler).  The older name `List` also works. |
+| Sentence | yes | The sentence.  Self-paced reading: `{curly braces}` make one region.  Cloze: `%%` marks the box. |
+| Condition | no | A name for the version, e.g. `high`, `low` |
+| QuestionText | no | Yes/no question after the sentence |
+| CorrectAnswer | no | `yes`/`no` |
+
+```
+ItemID	Version	Condition	Sentence	QuestionText	CorrectAnswer
+1	a	high	The children went outside to fly a %%
+1	b	low	The children went outside to find a %%	Did they go outside?	yes
+101	0	filler	After the long meeting, the manager
+```
+
+Give every item every version once, and use a multiple of the number of versions as the number of items.  You do not build the lists yourself: with versions 1–4, list 1 shows items 1, 2, 3, 4, … in versions 1, 2, 3, 4, …, list 2 in versions 2, 3, 4, 1, …, and so on, so each participant sees every item once and every version equally often.  The server hands the lists out in turn; on exphost a list whose participant left without finishing is handed out again.
+
 ## Compiling all individual result files into one file
 
 The server stores one `results_<uuid>.csv` per participant and, for experiments with a questionnaire, one shared `survey.csv` with one row per participant.  To combine them, run from the top of the repository, e.g.:
