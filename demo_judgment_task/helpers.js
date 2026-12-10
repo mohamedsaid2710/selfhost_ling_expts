@@ -133,19 +133,7 @@ const STIMULUS_COLUMN_ALIASES = {
     "رقمالجملة",
     "المعرف",
   ],
-  // The Latin square column (a/b/c/d or 1/2/3/4).
-  list: [
-    "list",
-    "lists",
-    "liste",
-    "listen",
-    "version",
-    "versions",
-    "قائمة",
-    "القائمة",
-    "نسخة",
-  ],
-  // Optional descriptive label ("garden-path"); not used for the Latin square.
+  // The Latin square column (a/b/c/d or 1/2/3/4); "List" is the older name.
   condition: [
     "condition",
     "cond",
@@ -156,6 +144,21 @@ const STIMULUS_COLUMN_ALIASES = {
     "شرط",
     "الشرط",
     "الحالة",
+    "list",
+    "lists",
+    "liste",
+    "listen",
+    "قائمة",
+    "القائمة",
+  ],
+  // Optional descriptive name ("garden-path"); not used for the Latin square.
+  condition_label: [
+    "conditionlabel",
+    "conditionname",
+    "bedingungslabel",
+    "bedingungsname",
+    "اسمالشرط",
+    "وصفالشرط",
   ],
   // "SentenceText" kept for older files.
   sentence: [
@@ -207,7 +210,7 @@ function normalizeColumnName(name) {
 }
 
 /**
- * If the first row names ItemID, Version and Sentence (fillers: no Version), return
+ * If the first row names ItemID, Condition and Sentence (fillers: no Condition), return
  * each field's column index; otherwise null (columns are positional).
  */
 function detectHeader(cells, filler) {
@@ -228,7 +231,7 @@ function detectHeader(cells, filler) {
   if (
     found.item_id === undefined ||
     found.sentence === undefined ||
-    (!filler && found.list === undefined)
+    (!filler && found.condition === undefined)
   ) {
     return null;
   }
@@ -270,12 +273,12 @@ function parseDelimited(content, delimiter, opts) {
   const filler = opts.filler === true;
   const header = opts.header === false ? null : detectHeader(rows[0], filler);
   const body = header ? rows.slice(1) : rows;
-  // No header: ItemID, Version, Sentence, QuestionText, CorrectAnswer (fillers: no Version).
+  // No header: ItemID, Condition, Sentence, QuestionText, CorrectAnswer (fillers: no Condition).
   const positions =
     header ||
     (filler && !hasFillerListColumn(body)
       ? { item_id: 0, sentence: 1, question: 2, answer: 3 }
-      : { item_id: 0, list: 1, sentence: 2, question: 3, answer: 4 });
+      : { item_id: 0, condition: 1, sentence: 2, question: 3, answer: 4 });
   const at = (cells, field) => {
     const i = positions[field];
     return i === undefined || i < 0 ? undefined : cells[i];
@@ -322,11 +325,11 @@ function parseDelimited(content, delimiter, opts) {
   const out = [];
   body.forEach((cells, n) => {
     const id = parseItemId(at(cells, "item_id"));
-    // Fillers are always Version 0.
-    const list_label = filler ? "0" : at(cells, "list");
+    // Fillers are always Condition 0.
+    const list_label = filler ? "0" : at(cells, "condition");
     const sentence = at(cells, "sentence");
     // Header files only.
-    const condition = header ? at(cells, "condition") : undefined;
+    const condition_label = header ? at(cells, "condition_label") : undefined;
 
     // Rows missing a required field are reported, not used.
     if (
@@ -350,8 +353,8 @@ function parseDelimited(content, delimiter, opts) {
       at(cells, "answer"),
     ];
     // A property, so the row keeps its five-element shape.
-    if (condition !== undefined && String(condition).trim() !== "") {
-      row.condition = String(condition).trim();
+    if (condition_label !== undefined && String(condition_label).trim() !== "") {
+      row.condition_label = String(condition_label).trim();
     }
     // A property, so the row keeps its five-element shape; file order.
     if (extra_columns.length > 0) {
@@ -370,7 +373,7 @@ function parseDelimited(content, delimiter, opts) {
       `${label}: ${skipped.length} row(s) skipped — ` +
         (filler
           ? `ItemID and Sentence are`
-          : `ItemID, Version and Sentence are all`) +
+          : `ItemID, Condition and Sentence are all`) +
         ` required:\n` +
         skipped.join("\n"),
     );
@@ -443,8 +446,8 @@ function headerHint() {
     "  ItemID:   " +
     STIMULUS_COLUMN_ALIASES.item_id.join(", ") +
     "\n" +
-    "  Version:  " +
-    STIMULUS_COLUMN_ALIASES.list.join(", ") +
+    "  Condition: " +
+    STIMULUS_COLUMN_ALIASES.condition.join(", ") +
     "\n" +
     "  Sentence: " +
     STIMULUS_COLUMN_ALIASES.sentence.join(", ") +
@@ -467,7 +470,7 @@ function checkLatinSquare(target_sentences) {
     );
   }
 
-  // Same Version labels per item:
+  // Same Condition labels per item:
   const labelsByItem = new Map();
   target_sentences.forEach((sentence) => {
     if (!labelsByItem.has(sentence[0])) {
@@ -485,16 +488,16 @@ function checkLatinSquare(target_sentences) {
   ) {
     throw new Error(
       "Latin square design looks unbalanced: every ItemID must carry the same " +
-        "set of Version labels." +
+        "set of Condition labels." +
         headerHint(),
     );
   }
 
-  // Each Version label once per item:
+  // Each Condition label once per item:
   const firstEntry = labelsByItem.values().next().value;
   if (new Set(firstEntry).size < firstEntry.length) {
     throw new Error(
-      "At least one Version label appears multiple times per item." + headerHint(),
+      "At least one Condition label appears multiple times per item." + headerHint(),
     );
   }
 
@@ -503,7 +506,7 @@ function checkLatinSquare(target_sentences) {
   const n_labels = firstEntry.length;
   if (n_items % n_labels !== 0) {
     console.warn(
-      `${n_items} items over ${n_labels} Version labels: the labels cannot be ` +
+      `${n_items} items over ${n_labels} Condition labels: the labels cannot be ` +
         `balanced within a list. Use a multiple of ${n_labels} items.`,
     );
   }
@@ -514,7 +517,7 @@ function checkLatinSquare(target_sentences) {
 function latinSquareLists(target_sentences) {
   const [items, labels] = checkLatinSquare(target_sentences);
 
-  // Sort by ItemID, then Version label (compareLabels: IDs may be strings).
+  // Sort by ItemID, then Condition label (compareLabels: IDs may be strings).
   target_sentences.sort((a, b) => {
     if (a[0] !== b[0]) return compareLabels(a[0], b[0]);
     return compareLabels(a[1], b[1]);
@@ -588,7 +591,7 @@ function assignedLatinSquareList(target_sentences, dev = null) {
   }
 
   return {
-    // Name lists by position (L1, L2, ...) so they cannot be confused with Version labels.
+    // Name lists by position (L1, L2, ...) so they cannot be confused with Condition labels.
     list_name: "L" + (index + 1),
     list_key: keys[index],
     list_index: index,
@@ -622,6 +625,29 @@ function startHeartbeat(token) {
 function stopHeartbeat() {
   if (HEARTBEAT) clearInterval(HEARTBEAT);
   HEARTBEAT = null;
+}
+
+// Browser fingerprint (FingerprintJS, loaded in experiment.html), to flag
+// participants who take part more than once.  Started at the beginning so it
+// never runs during timed trials.  monitoring: false = no request to
+// FingerprintJS's servers.  NA (no header) if the script is blocked or slow.
+let FINGERPRINT = null;
+
+function startFingerprint() {
+  if (typeof FingerprintJS === "undefined") return;
+  FINGERPRINT = FingerprintJS.load({ monitoring: false })
+    .then((agent) => agent.get())
+    .then((result) => result.visitorId)
+    .catch(() => null);
+}
+
+/** The visitorId, or null (not started, failed, or slower than `ms`). */
+function browserFingerprint(ms = 2000) {
+  if (!FINGERPRINT) return Promise.resolve(null);
+  return Promise.race([
+    FINGERPRINT,
+    new Promise((resolve) => setTimeout(() => resolve(null), ms)),
+  ]);
 }
 
 // ---- 3. Comprehension questions ------------------------------------------
@@ -910,11 +936,18 @@ async function saveData(data, options) {
     try {
       // t: which list assignment these results complete (heartbeat servers).
       const token = LIST_TOKEN ? "&t=" + encodeURIComponent(LIST_TOKEN) : "";
+      // UTF-8 on both ends keeps non-Latin answers intact.
+      const headers = { "Content-Type": "text/csv; charset=utf-8" };
+      // Survey only: the browser fingerprint, as a header (never in the data
+      // or the URL); the server stores only a keyed hash of it.
+      if (kind === "survey") {
+        const fingerprint = await browserFingerprint();
+        if (fingerprint) headers["X-Fingerprint"] = fingerprint;
+      }
       const response = await fetch("/store?kind=" + encodeURIComponent(kind) + token, {
         method: "POST",
         cache: "no-cache",
-        // UTF-8 on both ends keeps non-Latin answers intact.
-        headers: { "Content-Type": "text/csv; charset=utf-8" },
+        headers: headers,
         body: body,
       });
       // fetch does not reject on HTTP errors; check the status.

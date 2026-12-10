@@ -93,8 +93,8 @@ function devLabel(page) {
         ? "filler"
         : "item";
     const list =
-      kind === "filler" ? "" : d.version ?? (d.list !== undefined ? "list " + d.list : "");
-    const cond = d.condition && d.condition !== "NA" ? d.condition : "";
+      kind === "filler" ? "" : d.condition ?? (d.list !== undefined ? "list " + d.list : "");
+    const cond = d.condition_label && d.condition_label !== "NA" ? d.condition_label : "";
     const where = list || cond ? ` (${[list, cond].filter(Boolean).join(", ")})` : "";
     return `${kind} ${d.item_id}${where}: ${text}`;
   }

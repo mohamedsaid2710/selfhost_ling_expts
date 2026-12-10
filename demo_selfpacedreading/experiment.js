@@ -34,8 +34,13 @@ const KEY_NO = "f"; // are generated from these two
 // Devices allowed: "desktop" (keyboard) and/or "mobile" (touch).
 const ALLOWED_DEVICES = ["desktop", "mobile"];
 
+// Flag repeat participants with a browser fingerprint (survey.csv: columns
+// fingerprint, repeat_participant).  false when the recruiting platform
+// (Prolific, MTurk) already prevents repeats; both columns are then NA.
+const FINGERPRINT_ENABLED = true;
+
 // ---- Practice sentences --------------------------------------------------
-// Shown in this order.  In the results: item_id 0, version "practice".
+// Shown in this order.  In the results: item_id 0, condition "practice".
 const PRACTICE_ITEMS = [
   { sentence: "The cat sat on the mat.", question: "Was the cat on the mat?" },
   {
@@ -187,6 +192,7 @@ async function runExperiment() {
   // Steps: startSession -> loadStimulusFiles -> drawParticipantList ->
   // buildTimeline -> (at the end) finishSession.
   const session = startSession();
+  if (FINGERPRINT_ENABLED) startFingerprint(); // runs during the consent screen
   // For style.css: .device-desktop / .device-mobile.
   document.documentElement.classList.add("device-" + session.device);
 
@@ -245,8 +251,7 @@ function startSession() {
   const join_date = new Date();
   return {
     participant_id: "P" + Math.random().toString(36).substr(2, 8).toUpperCase(),
-    join_time: join_date.toISOString(),
-    join_time_local: localTimestamp(join_date),
+    participant_local_start_time: localTimestamp(join_date),
     timezone: participantTimeZone(),
     start_perf: performance.now(),
     // "desktop" or "mobile" (helpers.js).
@@ -272,13 +277,13 @@ function loadStimulusFiles() {
     );
   }
 
-  // Fillers (optional): FILLER_FILE and/or rows with Version 0.  Not part of the
+  // Fillers (optional): FILLER_FILE and/or rows with Condition 0.  Not part of the
   // Latin square; everyone sees all of them; `list = 0` in the results.
   const target_sentences = all_rows.filter((row) => row[1] !== "0");
   target_sentences.extra_columns = all_rows.extra_columns;
   if (target_sentences.length === 0) {
     throw new Error(
-      `${STIMULUS_FILE}: no target sentences (every row has Version 0).`,
+      `${STIMULUS_FILE}: no target sentences (every row has Condition 0).`,
     );
   }
   const filler_file = loadStimuli(FILLER_FILE, {
@@ -309,7 +314,7 @@ function loadStimulusFiles() {
   };
   if (fillers.length > 0) {
     console.info(
-      `${fillers.length} filler sentences loaded (Version 0); shown to every participant.`,
+      `${fillers.length} filler sentences loaded (Condition 0); shown to every participant.`,
     );
   }
 
@@ -334,7 +339,7 @@ function drawParticipantList(jsPsych, target_sentences, fillers, dev) {
 }
 
 function practiceStimuli() {
-  // PRACTICE_ITEMS as stimulus rows: [ItemID, Version, Sentence, QuestionText].
+  // PRACTICE_ITEMS as stimulus rows: [ItemID, Condition, Sentence, QuestionText].
   return PRACTICE_ITEMS.map((item) =>
     item.question === undefined
       ? [0, "practice", item.sentence]
@@ -474,8 +479,8 @@ function addSentenceTrials(
     const id = stim[0];
     // Column 2: Latin square condition.
     const list_label = stim[1];
-    // Optional Condition label.
-    const cond = stim.condition ?? "NA";
+    // Optional ConditionLabel column.
+    const cond = stim.condition_label ?? "NA";
     const sent = stim[2];
     const specific_question = stim[3]; // Column 4 (optional)
     // Column 5 (optional): expected answer, normalised to "Yes"/"No"; null = unscored.
@@ -522,8 +527,8 @@ function addSentenceTrials(
       choices: [ADVANCE_KEY],
       data: {
         item_id: id,
-        version: list_label,
-        condition: cond,
+        condition: list_label,
+        condition_label: cond,
         is_practice: is_practice,
         is_filler: is_filler,
         stim_extra: stim.extra,
@@ -537,8 +542,8 @@ function addSentenceTrials(
       // on_finish finds questions by `is_question`: set it on every question trial.
       const question_data = {
         item_id: id,
-        version: list_label,
-        condition: cond,
+        condition: list_label,
+        condition_label: cond,
         is_practice: is_practice,
         is_filler: is_filler,
         stim_extra: stim.extra,
@@ -655,19 +660,22 @@ function addSentenceTrials(
 // Called by jsPsych once the last screen is done.
 async function finishSession(jsPsych, session, study) {
   const end_date = new Date();
-  const end_time = end_date.toISOString();
-  const end_time_local = localTimestamp(end_date);
+  const participant_local_end_time = localTimestamp(end_date);
   const total_duration_sec = Math.round(
     (performance.now() - session.start_perf) / 1000,
   );
   const raw_data = jsPsych.data.get().values();
   const clean_rows = buildResultRows(raw_data, session, study, {
-    end_time,
-    end_time_local,
+    participant_local_end_time,
     total_duration_sec,
   });
   const survey_columns = surveyColumns(raw_data);
-  const { participant_id, join_time, timezone } = session;
+  const { participant_id, participant_local_start_time, timezone } = session;
+  // Font size as measured on the page by the plugin.
+  const first_reading = raw_data.find(
+    (trial) => trial.words && trial.words.length > 0,
+  );
+  const font_size_px = first_reading ? first_reading.font_size_px : "NA";
 
   if (clean_rows.length === 0) {
     await saveData("No experimental data collected.", {
@@ -684,8 +692,13 @@ async function finishSession(jsPsych, session, study) {
     ? csvFrom([
         {
           participant_id: participant_id,
-          join_time: join_time,
+          participant_local_start_time: participant_local_start_time,
           timezone: timezone,
+          // Display context (once per participant).
+          device: session.device,
+          viewport_width_px: window.innerWidth,
+          font_size_px: font_size_px,
+          device_pixel_ratio: window.devicePixelRatio,
           ...survey_columns,
         },
       ])
@@ -763,8 +776,8 @@ function surveyColumns(raw_data) {
 
 // Long format: one row per word and one per comprehension question.
 function buildResultRows(raw_data, session, study, ended) {
-  const { participant_id, join_time, join_time_local, timezone } = session;
-  const { end_time, end_time_local, total_duration_sec } = ended;
+  const { participant_id, participant_local_start_time, timezone } = session;
+  const { participant_local_end_time, total_duration_sec } = ended;
   const { assignment, stimExtras } = study;
   const {
     n_questions_asked,
@@ -774,21 +787,15 @@ function buildResultRows(raw_data, session, study, ended) {
     accuracy,
   } = scoreComprehension(raw_data);
 
-  // Font size as measured on the page by the plugin.
-  const first_reading = raw_data.find(
-    (trial) => trial.words && trial.words.length > 0,
-  );
-  const session_font_size = first_reading ? first_reading.font_size_px : "NA";
   const clean_rows = [];
 
   // `??`, not `||`: 0 is a valid value.
   const shared = (trial) => ({
     participant_id: participant_id,
-    join_time: join_time,
-    end_time: end_time,
-    // Participant's local time and time zone (sort by the UTC columns).
-    join_time_local: join_time_local,
-    end_time_local: end_time_local,
+    // Participant's clock, with UTC offset.  server.py adds server_start_time
+    // and server_end_time (the server's clock) to every row.
+    participant_local_start_time: participant_local_start_time,
+    participant_local_end_time: participant_local_end_time,
     timezone: timezone,
     total_duration_sec: total_duration_sec,
     // Session-level accuracy, repeated on every row.
@@ -800,19 +807,13 @@ function buildResultRows(raw_data, session, study, ended) {
     // 0 = filler.
     list: assignment.list_name,
     list_assignment: assignment.assignment,
-    // Display context.
-    font_size_px: session_font_size,
-    viewport_width_px: window.innerWidth,
-    device_pixel_ratio: window.devicePixelRatio,
-    // Check device before pooling participants.
-    device: session.device,
     presentation_mode: presentationMode(session.device),
     trial_index: trial.trial_index,
     item_id: trial.item_id ?? "",
     // Latin square condition (column 2).
-    version: trial.version ?? "NA",
-    // Optional Condition column; NA if absent.
     condition: trial.condition ?? "NA",
+    // Optional ConditionLabel column; NA if absent.
+    condition_label: trial.condition_label ?? "NA",
     is_practice: trial.is_practice ?? false,
     // Probed trials differ per participant; prev_question_shown is NA on a
     // block's first sentence.

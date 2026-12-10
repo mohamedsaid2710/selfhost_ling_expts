@@ -1,4 +1,4 @@
-ItemID	Version	Sentence	Condition
+ItemID	Condition	Sentence	ConditionLabel
 1	a	The children went outside to fly a %%	high
 1	b	The children went outside to find a %%	low
 2	a	Every morning he drinks a cup of %%	high

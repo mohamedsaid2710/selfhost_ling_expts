@@ -9,7 +9,11 @@ import csv
 import sys
 import uuid
 import fcntl
+import hmac
+import hashlib
+import secrets
 import logging
+from datetime import datetime
 
 # Set up logging to provide clear feedback in the console/log files
 logging.basicConfig(
@@ -173,7 +177,57 @@ def get_list():
 
     assigned = update_list_counter(assign)
     logging.info(f"Assigned list {assigned + 1} of {n_lists}.")
+
+    # The page sends this token back with /store, which then writes this
+    # moment as server_start_time.
+    token = secrets.token_urlsafe(12)
+    SERVER_START_TIMES[token] = server_now()
+    response.set_header('X-List-Token', token)
     return str(assigned)
+
+
+@route('/alive', method=['GET', 'POST'])
+def alive():
+    """Heartbeat of an open participant page (sent once it has a token).  Nothing to do here."""
+    response.status = 204
+    return ""
+
+
+# ---- Server times -----------------------------------------------------------
+# server_start_time: when the page asked for its list (/get_list).
+# server_end_time:   when /store received the data.
+# Kept in memory: after a server restart, participants who were already
+# running get server_start_time NA.  NA too if the experiment never calls
+# /get_list.
+SERVER_START_TIMES = {}
+
+
+def server_now():
+    """The server's clock, local time with UTC offset (as the participant columns)."""
+    return datetime.now().astimezone().isoformat(timespec='milliseconds')
+
+
+def add_server_times(content, start, end):
+    """
+    Append server_start_time and server_end_time to every row of the CSV.
+    Stored as received if it does not parse as a rectangular CSV.
+    """
+    try:
+        rows = [r for r in csv.reader(io.StringIO(content)) if r]
+        if len(rows) < 2 or "server_end_time" in rows[0]:
+            return content
+        if any(len(r) != len(rows[0]) for r in rows[1:]):
+            return content
+        out = io.StringIO()
+        # QUOTE_ALL, like the experiment, so padded answers keep their spaces.
+        w = csv.writer(out, lineterminator="\n", quoting=csv.QUOTE_ALL)
+        w.writerow(rows[0] + ["server_start_time", "server_end_time"])
+        for r in rows[1:]:
+            w.writerow(r + [start, end])
+        return out.getvalue()
+    except Exception:
+        logging.exception("Could not add server times; storing the data as received.")
+        return content
 
 
 # data/results_<uuid>.csv: one file per participant (trials).
@@ -181,11 +235,51 @@ def get_list():
 SURVEY_FILE = os.path.join(DATA_DIR, "survey.csv")
 
 
-def append_survey(content):
+# ---- Repeat participants -------------------------------------------------
+# The page sends the browser's FingerprintJS visitorId as the X-Fingerprint
+# header of the survey POST.  Only a keyed hash of it is stored (column
+# `fingerprint`), never the ID itself, so it cannot be linked to anything
+# outside this study.  The key is created on first use in the experiment
+# folder: not in data/ (shared with others) and not served (no allowed
+# extension).  Deleting it makes later hashes unrelated to earlier ones.
+FINGERPRINT_KEY_FILE = ".fingerprint_key"
+
+
+def fingerprint_key():
+    try:
+        with open(FINGERPRINT_KEY_FILE, "rb") as f:
+            key = f.read().strip()
+        if key:
+            return key
+    except FileNotFoundError:
+        pass
+    key = secrets.token_hex(32).encode()
+    fd = os.open(FINGERPRINT_KEY_FILE, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "wb") as f:
+        f.write(key)
+    return key
+
+
+def hashed_fingerprint(visitor_id):
+    """Keyed hash (HMAC-SHA256, 16 hex digits) of the visitorId, or "NA"."""
+    visitor_id = (visitor_id or "").strip()
+    if not visitor_id or len(visitor_id) > 64:
+        return "NA"
+    try:
+        return hmac.new(fingerprint_key(), visitor_id.encode(), hashlib.sha256).hexdigest()[:16]
+    except Exception:
+        logging.exception("Could not hash the fingerprint; storing NA.")
+        return "NA"
+
+
+def append_survey(content, fingerprint="NA"):
     """
     Append one questionnaire row to data/survey.csv (header only if new).
     Parsed with the csv module (answers may contain newlines), locked, and
     fsynced before the reply.
+
+    Adds `fingerprint` (hashed, see above) and `repeat_participant`: how many
+    earlier rows have the same fingerprint (0 = first time; NA without one).
     """
     parsed = [r for r in csv.reader(io.StringIO(content)) if any(c.strip() for c in r)]
     if len(parsed) < 2:
@@ -197,13 +291,22 @@ def append_survey(content):
     with os.fdopen(fd, "r+", encoding="utf-8") as f:
         fcntl.flock(f, fcntl.LOCK_EX)
         try:
+            # Earlier rows with the same fingerprint (read under the lock).
+            f.seek(0)
+            earlier = list(csv.reader(f))
+            repeat = "NA"
+            if fingerprint != "NA":
+                col = earlier[0].index("fingerprint") if earlier and "fingerprint" in earlier[0] else None
+                repeat = 0 if col is None else sum(
+                    1 for r in earlier[1:] if len(r) > col and r[col] == fingerprint)
+
             # LF endings; quote every field like the experiment does.
             w = csv.writer(f, lineterminator="\n", quoting=csv.QUOTE_ALL)
             f.seek(0, os.SEEK_END)
             if f.tell() == 0:
-                w.writerow(header)
+                w.writerow(header + ["fingerprint", "repeat_participant"])
             for row in rows:
-                w.writerow(row)
+                w.writerow(row + [fingerprint, repeat])
             f.flush()
             os.fsync(f.fileno())
         finally:
@@ -234,6 +337,8 @@ def store_data():
             raise HTTPError(413, "Payload too large.")
 
         content = raw.decode('utf-8')
+        start = SERVER_START_TIMES.get(request.query.get('t', ''), "NA")
+        content = add_server_times(content, start, server_now())
 
         # Whitelisted: `results` (default) or `survey`.
         kind = request.query.get('kind', 'results')
@@ -241,7 +346,7 @@ def store_data():
             raise HTTPError(400, "Unknown kind; expected 'results' or 'survey'.")
 
         if kind == 'survey':
-            append_survey(content)
+            append_survey(content, hashed_fingerprint(request.get_header('X-Fingerprint')))
             logging.info("Appended a survey row to %s", SURVEY_FILE)
             return "Your data has been recorded. You may now close this window."
 

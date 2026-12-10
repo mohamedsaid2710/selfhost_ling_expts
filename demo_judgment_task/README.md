@@ -16,18 +16,18 @@ Test the experiment with `make start`; for data collection on the server use `ma
 
 The file names are set at the top of `experiment.js`: `STIMULUS_FILE` (default `"target_sentences"`) and `FILLER_FILE` (default `"fillers"`), without extension.  The experiment uses `<name>.tsv` or, if there is none, `<name>.csv`.  The delimiter (tab or comma) is detected from the file's content, and quoted fields with commas inside are read correctly.
 
-The columns are the same as in the self-paced reading demo, so one stimulus file works in both.  Three are required, **ItemID**, **Version** and **Sentence**:
+The columns are the same as in the self-paced reading demo, so one stimulus file works in both.  Three are required, **ItemID**, **Condition** and **Sentence**:
 
 | Column | Required | Content |
 | :--- | :---: | :--- |
 | ItemID | yes | Item number or name (`1`, `F01`) |
-| Version | yes | The variant of the item, e.g. `a`–`d` or `1`–`4`; the code rotates the variants into the participant lists (the old name `List` still works) |
+| Condition | yes | The condition of the item, e.g. `a`–`d` or `1`–`4`; the code rotates the conditions into the participant lists (the old name `List` still works) |
 | Sentence | yes | The sentence |
 | QuestionText | no | Yes/no question asked after the sentence (share set by `QUESTION_PROBABILITY`) |
 | CorrectAnswer | no | `yes`/`no`, to score the question |
-| Condition | no | A descriptive name for the variant (`grammatical`, `missing-VP2`); recorded in the `condition` column of the results (`NA` without it), not used for the Latin square |
+| ConditionLabel | no | A descriptive name for the condition (`grammatical`, `missing-VP2`); recorded in the `condition_label` column of the results (`NA` without it), not used for the Latin square |
 
-Without a header row the columns are read in the order ItemID, Version, Sentence, QuestionText, CorrectAnswer; Condition needs a header row.  With a header row the columns may be in any order, and names are matched without regard to case, spaces or underscores (`ItemID`, `item_id`, `Item ID`; German and Arabic names are recognised too).  A row without ItemID, Version or Sentence stops the experiment with an error naming the row.
+Without a header row the columns are read in the order ItemID, Condition, Sentence, QuestionText, CorrectAnswer; ConditionLabel needs a header row.  With a header row the columns may be in any order, and names are matched without regard to case, spaces or underscores (`ItemID`, `item_id`, `Item ID`; German and Arabic names are recognised too).  A row without ItemID, Condition or Sentence stops the experiment with an error naming the row.
 
 **Target sentences** (`target_sentences.tsv`), without a header row, tab-separated:
 
@@ -36,19 +36,19 @@ Without a header row the columns are read in the order ItemID, Version, Sentence
 01	b	The ancient manuscript that the grad student who the new card catalog was studying in the library was missing a page.
 ```
 
-The same with a header row, comma-separated (`target_sentences.csv`), with the optional Condition column:
+The same with a header row, comma-separated (`target_sentences.csv`), with the optional ConditionLabel column:
 
 ```
-ItemID,Version,Condition,Sentence
+ItemID,Condition,ConditionLabel,Sentence
 01,a,grammatical,The ancient manuscript that the grad student who the new card catalog had confused a great deal was studying in the library was missing a page.
 01,b,missing-VP1,The ancient manuscript that the grad student who the new card catalog was studying in the library was missing a page.
 ```
 
-Every item needs every Version label exactly once (here `a`–`d`), and the number of items should be a multiple of the number of Version labels, so that each list has the same number of sentences per variant.
+Every item needs every Condition label exactly once (here `a`–`d`), and the number of items should be a multiple of the number of Condition labels, so that each list has the same number of sentences per variant.
 
-**Fillers** (optional) are not part of the Latin square: every participant sees every filler, mixed in with the targets, and fillers carry `is_filler` true (and `version` 0) in the results.  They can go in either place, or both:
+**Fillers** (optional) are not part of the Latin square: every participant sees every filler, mixed in with the targets, and fillers carry `is_filler` true (and `condition` 0) in the results.  They can go in either place, or both:
 
-- **The filler file** (`fillers.tsv` or `fillers.csv`).  It needs **no Version column**: without a header row it is read as ItemID, Sentence, QuestionText.  Filler IDs may be plain numbers (`1`, `2`, `3`, …), even the same numbers as target items; `is_filler` tells them apart.
+- **The filler file** (`fillers.tsv` or `fillers.csv`).  It needs **no Condition column**: without a header row it is read as ItemID, Sentence, QuestionText.  Filler IDs may be plain numbers (`1`, `2`, `3`, …), even the same numbers as target items; `is_filler` tells them apart.
 
   ```
   1	The children, tired after the trip, fell asleep in the car.
@@ -63,15 +63,15 @@ Every item needs every Version label exactly once (here `a`–`d`), and the numb
   2,The letter that the secretary typed was sent the next morning.
   ```
 
-- **The target file**, for a study that keeps targets and fillers together: give the filler rows **Version `0`**.
+- **The target file**, for a study that keeps targets and fillers together: give the filler rows **Condition `0`**.
 
   ```
-  ItemID,Version,Sentence
+  ItemID,Condition,Sentence
   01,a,The ancient manuscript that the grad student who the new card catalog had confused a great deal was studying in the library was missing a page.
   1,0,"The children, tired after the trip, fell asleep in the car."
   ```
 
-Version `0` is therefore reserved for fillers and cannot be used as a Latin square label.  Filler files in the older layout with a List column (e.g. `F01	filler	…`) are still read correctly.
+Condition `0` is therefore reserved for fillers and cannot be used as a Latin square label.  Filler files in the older layout with a List column (e.g. `F01	filler	…`) are still read correctly.
 
 Structure:
 - `experiment.html` is boring: it only loads the experiment.

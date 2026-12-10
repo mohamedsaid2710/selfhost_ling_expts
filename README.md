@@ -126,25 +126,31 @@ Things to know:
 
 ## Stimulus files (judgment, self-paced reading, cloze)
 
-The three sentence experiments read the same format: `target_sentences.tsv` (or `.csv`), one row per version of an item, with a header row.
+The three sentence experiments read the same format: `target_sentences.tsv` (or `.csv`), one row per condition of an item, with a header row.
 
 | Column | Required | Content |
 | --- | --- | --- |
 | ItemID | yes | `1`, `2`, … |
-| Version | yes | The version of the item: `a`–`d` or `1`–`4` (`0` = filler).  The older name `List` also works. |
+| Condition | yes | The condition of the item: `a`–`d` or `1`–`4` (`0` = filler).  The older name `List` also works. |
 | Sentence | yes | The sentence.  Self-paced reading: `{curly braces}` make one region.  Cloze: `%%` marks the box. |
-| Condition | no | A name for the version, e.g. `high`, `low` |
+| ConditionLabel | no | A name for the condition, e.g. `high`, `low` |
 | QuestionText | no | Yes/no question after the sentence |
 | CorrectAnswer | no | `yes`/`no` |
 
 ```
-ItemID	Version	Condition	Sentence	QuestionText	CorrectAnswer
+ItemID	Condition	ConditionLabel	Sentence	QuestionText	CorrectAnswer
 1	a	high	The children went outside to fly a %%
 1	b	low	The children went outside to find a %%	Did they go outside?	yes
 101	0	filler	After the long meeting, the manager
 ```
 
-Give every item every version once, and use a multiple of the number of versions as the number of items.  You do not build the lists yourself: with versions 1–4, list 1 shows items 1, 2, 3, 4, … in versions 1, 2, 3, 4, …, list 2 in versions 2, 3, 4, 1, …, and so on, so each participant sees every item once and every version equally often.  The server hands the lists out in turn; on exphost a list whose participant left without finishing is handed out again.
+Give every item every condition once, and use a multiple of the number of conditions as the number of items.  You do not build the lists yourself: with conditions 1–4, list 1 shows items 1, 2, 3, 4, … in conditions 1, 2, 3, 4, …, list 2 in conditions 2, 3, 4, 1, …, and so on, so each participant sees every item once and every condition equally often.  The server hands the lists out in turn; on exphost a list whose participant left without finishing is handed out again.
+
+## Repeat participants
+
+The sentence experiments flag people who take part more than once from the same browser.  At the start, [FingerprintJS](https://github.com/fingerprintjs/fingerprintjs) (open source, MIT) computes an ID from properties of the browser; it stays the same in private windows and after cookies are deleted.  The ID is sent to the server with the questionnaire and never stored: `survey.csv` gets only a keyed hash of it (`fingerprint`) and `repeat_participant`, the number of earlier participants with the same fingerprint (`0` = first time, `NA` = no fingerprint, e.g. when an ad blocker stops the script).  The key is in `.fingerprint_key` in the experiment folder, created on first use; keep it for the whole study and do not share it.
+
+The fingerprint identifies a browser on a device, not a person: two identical lab computers can look like one participant, and the same person on a phone and a laptop looks like two.  Treat `repeat_participant` as a flag to check, not as proof.  Mention it in the consent form.  If the recruiting platform already prevents repeats (Prolific, MTurk), set `FINGERPRINT_ENABLED = false` at the top of `experiment.js`: no fingerprint is computed, and both columns are `NA`.
 
 ## Compiling all individual result files into one file
 

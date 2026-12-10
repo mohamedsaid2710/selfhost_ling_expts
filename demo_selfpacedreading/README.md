@@ -67,18 +67,18 @@ The instructions and the on-screen key labels are generated from `KEY_YES`, `KEY
 
 The file names are set at the top of `experiment.js`: `STIMULUS_FILE` (default `"target_sentences"`) and `FILLER_FILE` (default `"fillers"`), without extension.  The experiment uses `<name>.tsv` or, if there is none, `<name>.csv`.  The delimiter (tab or comma) is detected from the file's content, and quoted fields with commas inside are read correctly.
 
-The columns are the same as in the judgment demo, so one stimulus file works in both.  Three are required, **ItemID**, **Version** and **Sentence**, and three are optional:
+The columns are the same as in the judgment demo, so one stimulus file works in both.  Three are required, **ItemID**, **Condition** and **Sentence**, and three are optional:
 
 | Column | Required | Content |
 | :--- | :---: | :--- |
 | ItemID | yes | Item number or name (`1`, `F01`) |
-| Version | yes | The variant of the item, e.g. `a`–`d` or `1`–`4`; the code rotates the variants into the participant lists (the old name `List` still works) |
+| Condition | yes | The condition of the item, e.g. `a`–`d` or `1`–`4`; the code rotates the conditions into the participant lists (the old name `List` still works) |
 | Sentence | yes | The sentence |
 | QuestionText | no | A comprehension question for this item |
 | CorrectAnswer | no | `Yes`/`No` (also `y`/`n`, `1`/`0`, `true`/`false`, `ja`/`nein`); makes the question count towards accuracy |
-| Condition | no | A descriptive name for the variant (`garden-path`); recorded, not used for the Latin square |
+| ConditionLabel | no | A descriptive name for the condition (`garden-path`); recorded as `condition_label`, not used for the Latin square |
 
-Without a header row the first five columns are read in this order (ItemID, Version, Sentence, QuestionText, CorrectAnswer), as in the earlier jsPsych version; Condition and any further columns need a header row.  With a header row the columns may be in any order, and names are matched without regard to case, spaces or underscores (`ItemID`, `item_id`, `Item ID`; German and Arabic names are recognised too).  Further columns are copied into the results as `stim_<name>`, which is a convenient way to carry per-item variables such as norming ratings into the analysis.
+Without a header row the first five columns are read in this order (ItemID, Condition, Sentence, QuestionText, CorrectAnswer), as in the earlier jsPsych version; ConditionLabel and any further columns need a header row.  With a header row the columns may be in any order, and names are matched without regard to case, spaces or underscores (`ItemID`, `item_id`, `Item ID`; German and Arabic names are recognised too).  Further columns are copied into the results as `stim_<name>`, which is a convenient way to carry per-item variables such as norming ratings into the analysis.
 
 **Target sentences** (`target_sentences.tsv`), without a header row, tab-separated:
 
@@ -87,21 +87,21 @@ Without a header row the first five columns are read in this order (ItemID, Vers
 01	b	The ancient manuscript that the grad student who the new card catalog was studying in the library was missing a page.	Was a page missing?	Yes
 ```
 
-The same with a header row, comma-separated (`target_sentences.csv`), with the optional Condition column:
+The same with a header row, comma-separated (`target_sentences.csv`), with the optional ConditionLabel column:
 
 ```
-ItemID,Version,Condition,Sentence,QuestionText,CorrectAnswer
+ItemID,Condition,ConditionLabel,Sentence,QuestionText,CorrectAnswer
 01,a,grammatical,The ancient manuscript that the grad student who the new card catalog had confused a great deal was studying in the library was missing a page.,Was a page missing?,Yes
 01,b,missing-VP1,The ancient manuscript that the grad student who the new card catalog was studying in the library was missing a page.,Was a page missing?,Yes
 ```
 
-The number of lists follows the number of variants per item, so a design with 2, 3, 6 or 8 conditions needs no change to the code.  Every item needs every Version label exactly once, and conditions are balanced within each list when the number of items is a multiple of the number of Version labels; the browser console warns otherwise.
+The number of lists follows the number of conditions per item, so a design with 2, 3, 6 or 8 conditions needs no change to the code.  Every item needs every Condition label exactly once, and conditions are balanced within each list when the number of items is a multiple of the number of Condition labels; the browser console warns otherwise.
 
 **Regions:** words in curly braces are shown and timed as one unit: `the man who {I saw} left`.
 
-**Fillers** (optional) are not part of the Latin square: every participant sees every filler, mixed in with the targets, and fillers carry `is_filler` true (and `version` 0) in the results.  They can go in either place, or both:
+**Fillers** (optional) are not part of the Latin square: every participant sees every filler, mixed in with the targets, and fillers carry `is_filler` true (and `condition` 0) in the results.  They can go in either place, or both:
 
-- **The filler file** (`fillers.tsv` or `fillers.csv`).  It needs **no Version column**: without a header row it is read as ItemID, Sentence, QuestionText, CorrectAnswer.  Filler IDs may be plain numbers (`1`, `2`, `3`, …), even the same numbers as target items; `is_filler` tells them apart.
+- **The filler file** (`fillers.tsv` or `fillers.csv`).  It needs **no Condition column**: without a header row it is read as ItemID, Sentence, QuestionText, CorrectAnswer.  Filler IDs may be plain numbers (`1`, `2`, `3`, …), even the same numbers as target items; `is_filler` tells them apart.
 
   ```
   1	The children, tired after the trip, fell asleep in the car.	Were the children tired?	Yes
@@ -116,15 +116,15 @@ The number of lists follows the number of variants per item, so a design with 2,
   2,The letter that the secretary typed was sent the next morning.,,
   ```
 
-- **The target file**, for a study that keeps targets and fillers together: give the filler rows **Version `0`**.
+- **The target file**, for a study that keeps targets and fillers together: give the filler rows **Condition `0`**.
 
   ```
-  ItemID,Version,Sentence,QuestionText,CorrectAnswer
+  ItemID,Condition,Sentence,QuestionText,CorrectAnswer
   01,a,The ancient manuscript that the grad student who the new card catalog had confused a great deal was studying in the library was missing a page.,Was a page missing?,Yes
   1,0,"The children, tired after the trip, fell asleep in the car.",Were the children tired?,Yes
   ```
 
-Version `0` is therefore reserved for fillers and cannot be used as a Latin square label.  Filler files in the older layout with a List column (e.g. `F01	filler	…`) are still read correctly.  Fillers with a QuestionText and CorrectAnswer count towards comprehension accuracy like targets.
+Condition `0` is therefore reserved for fillers and cannot be used as a Latin square label.  Filler files in the older layout with a List column (e.g. `F01	filler	…`) are still read correctly.  Fillers with a QuestionText and CorrectAnswer count towards comprehension accuracy like targets.
 
 ### Results
 
@@ -143,10 +143,9 @@ The most important columns:
 | Column | Content |
 | :--- | :--- |
 | `participant_id` | Random ID, one per session |
-| `device` | `desktop` (computer) or `mobile` (phone or tablet) |
 | `presentation_mode` | The mode this participant saw (always `3` on phones) |
 | `list` | The participant's list, `L1`…`Ln`; **`0` marks a filler** |
-| `item_id`, `version`, `condition` | The item and its variant |
+| `item_id`, `condition`, `condition_label` | The item and its condition |
 | `is_practice` | `true` for the practice sentences (`item_id` 0) |
 | `type` | `WORD` or `QUESTION` |
 | `word_pos`, `word`, `rt` | Position, word (or region) and reading time in ms |
@@ -156,12 +155,13 @@ The most important columns:
 | `line` | Screen line of the word (`1`, `2`, …), so you can see where the sentence wrapped |
 | `accuracy`, `n_questions_*` | The participant's comprehension score, repeated on every row |
 | `premature_responses` | Key presses or taps that came before the next word was on screen |
-| `font_size_px`, `viewport_width_px`, `device_pixel_ratio` | The participant's screen |
 | `stim_<name>` | Extra columns from the stimulus file |
+
+The participant's screen is described once per participant in `survey.csv`: `device` (`desktop` or `mobile`), `viewport_width_px`, `font_size_px` and `device_pixel_ratio`.
 
 Missing values are written as `NA`.  The reading time of a word is measured from the screen refresh in which the word appeared, not from the moment the program changed it.  The first key press of a sentence shows the first word and is not a reading time.
 
-Because the font size is fixed, whether a sentence wraps depends on the screen width and on the length of the sentence, which can differ between conditions.  Check `line_break` (and `device`) before pooling.
+Because the font size is fixed, whether a sentence wraps depends on the screen width and on the length of the sentence, which can differ between conditions.  Check `line_break` (and `device` in `survey.csv`) before pooling.
 
 ### Notes
 

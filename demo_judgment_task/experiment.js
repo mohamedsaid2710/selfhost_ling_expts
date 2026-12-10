@@ -31,6 +31,11 @@ const KEY_NO = "f";
 // Devices allowed: "desktop" (keyboard) and/or "mobile" (touch).
 const ALLOWED_DEVICES = ["desktop", "mobile"];
 
+// Flag repeat participants with a browser fingerprint (survey.csv: columns
+// fingerprint, repeat_participant).  false when the recruiting platform
+// (Prolific, MTurk) already prevents repeats; both columns are then NA.
+const FINGERPRINT_ENABLED = true;
+
 // ---- Practice sentences --------------------------------------------------
 // Shown in this order.  In the results: is_practice = true.
 const PRACTICE_ITEMS = [
@@ -134,6 +139,7 @@ const TIMELINE = ["consent", "instructions", "practice", "break", "trials", "sur
 
 async function runExperiment() {
   const session = startSession();
+  if (FINGERPRINT_ENABLED) startFingerprint(); // runs during the consent screen
   try {
     if (!ALLOWED_DEVICES.includes(session.device)) {
       document.body.innerHTML = `<div class="end-screen">${WRONG_DEVICE_TEXT}</div>`;
@@ -185,8 +191,7 @@ function startSession() {
   const join_date = new Date();
   return {
     participant_id: "P" + Math.random().toString(36).substr(2, 8).toUpperCase(),
-    join_time: join_date.toISOString(),
-    join_time_local: localTimestamp(join_date),
+    participant_local_start_time: localTimestamp(join_date),
     timezone: participantTimeZone(),
     start_perf: performance.now(),
     device: detectDevice(),
@@ -201,11 +206,11 @@ function loadStimulusFiles() {
     throw new Error(`Could not load ${STIMULUS_FILE}(.tsv|.csv) or it is empty.`);
   }
 
-  // Fillers (optional): FILLER_FILE and/or rows with Version 0.  Not part of the
+  // Fillers (optional): FILLER_FILE and/or rows with Condition 0.  Not part of the
   // Latin square; everyone sees all of them; list = 0 in the results.
   const target_sentences = all_rows.filter((row) => row[1] !== "0");
   if (target_sentences.length === 0) {
-    throw new Error(`${STIMULUS_FILE}: no target sentences (every row has Version 0).`);
+    throw new Error(`${STIMULUS_FILE}: no target sentences (every row has Condition 0).`);
   }
   const filler_file = loadStimuli(FILLER_FILE, { optional: true, filler: true });
   const fillers = [...all_rows.filter((row) => row[1] === "0"), ...filler_file];
@@ -236,7 +241,7 @@ function drawParticipantList(jsPsych, target_sentences, fillers, dev) {
 }
 
 function practiceStimuli() {
-  // As stimulus rows: [ItemID, Version, Sentence, QuestionText, CorrectAnswer].
+  // As stimulus rows: [ItemID, Condition, Sentence, QuestionText, CorrectAnswer].
   return PRACTICE_ITEMS.map((item) => [0, "practice", item.sentence, item.question, item.answer]);
 }
 
@@ -349,8 +354,8 @@ function addSentenceTrials(pages, stim_list, is_practice, question_probability, 
     // Logged on the sentence row and on the question row.
     const item_data = {
       item_id: stim[0],
-      version: stim[1],
-      condition: stim.condition ?? "NA",
+      condition: stim[1],
+      condition_label: stim.condition_label ?? "NA",
       sentence: sentence,
       is_practice: is_practice,
       is_filler: study.filler_rows.has(stim),
@@ -444,8 +449,7 @@ function questionPage(question_text, device, item_data) {
 async function finishSession(jsPsych, session, study) {
   const end_date = new Date();
   const ended = {
-    end_time: end_date.toISOString(),
-    end_time_local: localTimestamp(end_date),
+    participant_local_end_time: localTimestamp(end_date),
     total_duration_sec: Math.round((performance.now() - session.start_perf) / 1000),
   };
   const raw_data = jsPsych.data.get().values();
@@ -457,8 +461,10 @@ async function finishSession(jsPsych, session, study) {
     ? csvFrom([
         {
           participant_id: session.participant_id,
-          join_time: session.join_time,
+          participant_local_start_time: session.participant_local_start_time,
           timezone: session.timezone,
+          device: session.device,
+          viewport_width_px: window.innerWidth,
           ...survey_columns,
         },
       ])
@@ -508,21 +514,17 @@ function buildResultRows(raw_data, session, study, ended) {
 
   const shared = (trial) => ({
     participant_id: session.participant_id,
-    join_time: session.join_time,
-    end_time: ended.end_time,
-    join_time_local: session.join_time_local,
-    end_time_local: ended.end_time_local,
+    participant_local_start_time: session.participant_local_start_time,
+    participant_local_end_time: ended.participant_local_end_time,
     timezone: session.timezone,
     total_duration_sec: ended.total_duration_sec,
     ...scores,
     list: assignment.list_name,
     list_assignment: assignment.assignment,
-    device: session.device,
-    viewport_width_px: window.innerWidth,
     trial_index: trial.trial_index,
     item_id: trial.item_id,
-    version: trial.version,
     condition: trial.condition,
+    condition_label: trial.condition_label,
     is_practice: trial.is_practice,
     is_filler: trial.is_filler,
     question_shown: trial.question_shown,
