@@ -155,7 +155,7 @@ The most important columns:
 | `premature_responses` | Key presses or taps that came before the next word was on screen |
 | `stim_<name>` | Extra columns from the stimulus file |
 
-Session-level information is in `survey.csv`, once per session: start and end times (participant's clock and server's clock), `timezone`, `total_duration_sec`, the comprehension score (`n_questions_asked`, `n_questions_scored`, `n_questions_correct`, `accuracy`; practice excluded), and the screen: `device` (`desktop` or `mobile`), `viewport_width_px`, `viewport_height_px`, `font_size_px` and `device_pixel_ratio`.
+Session-level information is in `survey.csv`, once per session: start and end times (participant's clock and server's clock), `timezone`, the comprehension score (`n_questions_asked`, `n_questions_scored`, `n_questions_correct`, `accuracy`; practice excluded), and the screen: `device` (`desktop` or `mobile`), `viewport_width_px`, `viewport_height_px` (physical screen pixels), `font_size_px` and `device_pixel_ratio`.
 
 Missing values are written as `NA`.  The reading time of a word is measured from the screen refresh in which the word appeared, not from the moment the program changed it.  The first key press of a sentence shows the first word and is not a reading time.
 

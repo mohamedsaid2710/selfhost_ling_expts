@@ -253,7 +253,6 @@ function startSession() {
     session_id: "S" + Math.random().toString(36).substr(2, 8).toUpperCase(),
     participant_local_start_time: localTimestamp(join_date),
     timezone: participantTimeZone(),
-    start_perf: performance.now(),
     // "desktop" or "mobile" (helpers.js).
     device: detectDevice(),
   };
@@ -655,13 +654,9 @@ function addSentenceTrials(
 async function finishSession(jsPsych, session, study) {
   const end_date = new Date();
   const participant_local_end_time = localTimestamp(end_date);
-  const total_duration_sec = Math.round(
-    (performance.now() - session.start_perf) / 1000,
-  );
   const raw_data = jsPsych.data.get().values();
   const clean_rows = buildResultRows(raw_data, session, study, {
     participant_local_end_time,
-    total_duration_sec,
   });
   const survey_columns = surveyColumns(raw_data);
   const { session_id, participant_local_start_time, timezone } = session;
@@ -690,15 +685,15 @@ async function finishSession(jsPsych, session, study) {
           participant_local_start_time: participant_local_start_time,
           participant_local_end_time: participant_local_end_time,
           timezone: timezone,
-          total_duration_sec: total_duration_sec,
           // server_rotation, or random_fallback if /get_list did not answer.
           list_assignment: study.assignment.assignment,
           // Comprehension questions (practice excluded).
           ...scoreComprehension(raw_data),
           // Display context (once per participant).
           device: session.device,
-          viewport_width_px: window.innerWidth,
-          viewport_height_px: window.innerHeight,
+          // Physical screen pixels (CSS pixels x zoom/OS scaling).
+          viewport_width_px: Math.round(window.innerWidth * window.devicePixelRatio),
+          viewport_height_px: Math.round(window.innerHeight * window.devicePixelRatio),
           font_size_px: font_size_px,
           device_pixel_ratio: window.devicePixelRatio,
           ...survey_columns,

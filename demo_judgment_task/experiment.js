@@ -13,7 +13,7 @@ const STIMULUS_FILE = "target_sentences";
 const FILLER_FILE = "fillers";
 
 // Rating scale: one label per point (1, 2, ...).  HTML allowed.
-const RATING_LABELS = ["1<br>easy", "2", "3", "4", "5<br>hard"];
+const RATING_LABELS = ["1<br>unacceptable", "2", "3", "4", "5<br>acceptable"];
 
 // Comprehension questions (yes/no) after some sentences.
 // Share of sentences followed by a question (0 = none, 1 = all).
@@ -75,7 +75,7 @@ const HOW_TO_ANSWER_MOBILE =
 
 // Markdown.  Computers (space bar) and phones/tablets (button): change both.
 const DESKTOP_TEXTS = {
-  instructions: `**Instructions:** You will see a number of sentences, one at a time, and rate how easy or difficult each sentence is to comprehend.  Move the slider (1 = easy ... 5 = hard), then click "Continue".
+  instructions: `**Instructions:** You will see a number of sentences, one at a time, and rate how acceptable each sentence is.  Move the slider (1 = unacceptable ... 5 = acceptable), then click "Continue".
 
 After some sentences you will be asked a question about it. ${HOW_TO_ANSWER_DESKTOP}
 
@@ -89,7 +89,7 @@ Press the space bar to send us the results.`,
 };
 
 const MOBILE_TEXTS = {
-  instructions: `**Instructions:** You will see a number of sentences, one at a time, and rate how easy or difficult each sentence is to comprehend.  Move the slider (1 = easy ... 5 = hard), then tap "Continue".
+  instructions: `**Instructions:** You will see a number of sentences, one at a time, and rate how acceptable each sentence is.  Move the slider (1 = unacceptable ... 5 = acceptable), then tap "Continue".
 
 After some sentences you will be asked a question about it. ${HOW_TO_ANSWER_MOBILE}
 
@@ -124,7 +124,7 @@ const SURVEY_QUESTIONS = [
     choices: ["no", "yes"], isRequired: true },
   { type: "radiogroup", name: "writing", title: "Do you write English on a daily basis?",
     choices: ["no", "yes"], isRequired: true },
-  { type: "text", name: "native", title: "What are your native languages?", isRequired: true },
+  { type: "text", name: "native", title: "What is your native language?", isRequired: true },
   { type: "text", name: "otherlang", title: "What other languages do you speak?" },
 ];
 
@@ -193,7 +193,6 @@ function startSession() {
     session_id: "S" + Math.random().toString(36).substr(2, 8).toUpperCase(),
     participant_local_start_time: localTimestamp(join_date),
     timezone: participantTimeZone(),
-    start_perf: performance.now(),
     device: detectDevice(),
   };
 }
@@ -381,6 +380,7 @@ function addSentenceTrials(pages, stim_list, is_practice, question_probability, 
       step: 1,
       slider_start: Math.ceil(RATING_LABELS.length / 2),
       labels: RATING_LABELS,
+      slider_width: 600,
       require_movement: true,
       button_label: "Continue",
       data: { ...item_data, is_rating: true },
@@ -447,7 +447,6 @@ async function finishSession(jsPsych, session, study) {
   const end_date = new Date();
   const ended = {
     participant_local_end_time: localTimestamp(end_date),
-    total_duration_sec: Math.round((performance.now() - session.start_perf) / 1000),
   };
   const raw_data = jsPsych.data.get().values();
   const rows = buildResultRows(raw_data, session, study, ended);
@@ -462,14 +461,14 @@ async function finishSession(jsPsych, session, study) {
           participant_local_start_time: session.participant_local_start_time,
           participant_local_end_time: ended.participant_local_end_time,
           timezone: session.timezone,
-          total_duration_sec: ended.total_duration_sec,
           // server_rotation, or random_fallback if /get_list did not answer.
           list_assignment: study.assignment.assignment,
           // Comprehension questions (practice excluded).
           ...scoreComprehension(raw_data),
           device: session.device,
-          viewport_width_px: window.innerWidth,
-          viewport_height_px: window.innerHeight,
+          // Physical screen pixels (CSS pixels x zoom/OS scaling).
+          viewport_width_px: Math.round(window.innerWidth * window.devicePixelRatio),
+          viewport_height_px: Math.round(window.innerHeight * window.devicePixelRatio),
           ...survey_columns,
         },
       ])

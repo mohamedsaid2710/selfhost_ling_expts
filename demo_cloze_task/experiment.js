@@ -235,7 +235,6 @@ function startSession() {
     session_id: "S" + Math.random().toString(36).substr(2, 8).toUpperCase(),
     participant_local_start_time: localTimestamp(join_date),
     timezone: participantTimeZone(),
-    start_perf: performance.now(),
     device: detectDevice(),
   };
 }
@@ -553,9 +552,6 @@ async function finishSession(jsPsych, session, study) {
   const end_date = new Date();
   const ended = {
     participant_local_end_time: localTimestamp(end_date),
-    total_duration_sec: Math.round(
-      (performance.now() - session.start_perf) / 1000,
-    ),
   };
   const raw_data = jsPsych.data.get().values();
   const rows = buildResultRows(raw_data, session, study, ended);
@@ -570,14 +566,14 @@ async function finishSession(jsPsych, session, study) {
           participant_local_start_time: session.participant_local_start_time,
           participant_local_end_time: ended.participant_local_end_time,
           timezone: session.timezone,
-          total_duration_sec: ended.total_duration_sec,
           // server_rotation, or random_fallback if /get_list did not answer.
           list_assignment: study.assignment.assignment,
           // Comprehension questions (practice excluded).
           ...scoreComprehension(raw_data),
           device: session.device,
-          viewport_width_px: window.innerWidth,
-          viewport_height_px: window.innerHeight,
+          // Physical screen pixels (CSS pixels x zoom/OS scaling).
+          viewport_width_px: Math.round(window.innerWidth * window.devicePixelRatio),
+          viewport_height_px: Math.round(window.innerHeight * window.devicePixelRatio),
           ...survey_columns,
         },
       ])
