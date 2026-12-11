@@ -195,7 +195,8 @@ def alive():
 
 # ---- Server times -----------------------------------------------------------
 # server_start_time: when the page asked for its list (/get_list).
-# server_end_time:   when /store received the data.
+# server_end_time:   when /store received the survey (sent last).
+# Written to survey.csv only (session-level, like the other times).
 # Kept in memory: after a server restart, participants who were already
 # running get server_start_time NA.  NA too if the experiment never calls
 # /get_list.
@@ -231,14 +232,14 @@ def add_server_times(content, start, end):
 
 
 # data/results_<uuid>.csv: one file per participant (trials).
-# data/survey.csv: one row per participant, linked by participant_id.
+# data/survey.csv: one row per session, linked by session_id.
 SURVEY_FILE = os.path.join(DATA_DIR, "survey.csv")
 
 
 # ---- Repeat participants -------------------------------------------------
 # The page sends the browser's FingerprintJS visitorId as the X-Fingerprint
 # header of the survey POST.  Only a keyed hash of it is stored (column
-# `fingerprint`), never the ID itself, so it cannot be linked to anything
+# `browser_fingerprint`), never the ID itself, so it cannot be linked to anything
 # outside this study.  The key is created on first use in the experiment
 # folder: not in data/ (shared with others) and not served (no allowed
 # extension).  Deleting it makes later hashes unrelated to earlier ones.
@@ -278,7 +279,7 @@ def append_survey(content, fingerprint="NA"):
     Parsed with the csv module (answers may contain newlines), locked, and
     fsynced before the reply.
 
-    Adds `fingerprint` (hashed, see above) and `repeat_participant`: how many
+    Adds `browser_fingerprint` (hashed, see above) and `repeat_browser`: how many
     earlier rows have the same fingerprint (0 = first time; NA without one).
     """
     parsed = [r for r in csv.reader(io.StringIO(content)) if any(c.strip() for c in r)]
@@ -296,7 +297,7 @@ def append_survey(content, fingerprint="NA"):
             earlier = list(csv.reader(f))
             repeat = "NA"
             if fingerprint != "NA":
-                col = earlier[0].index("fingerprint") if earlier and "fingerprint" in earlier[0] else None
+                col = earlier[0].index("browser_fingerprint") if earlier and "browser_fingerprint" in earlier[0] else None
                 repeat = 0 if col is None else sum(
                     1 for r in earlier[1:] if len(r) > col and r[col] == fingerprint)
 
@@ -304,7 +305,7 @@ def append_survey(content, fingerprint="NA"):
             w = csv.writer(f, lineterminator="\n", quoting=csv.QUOTE_ALL)
             f.seek(0, os.SEEK_END)
             if f.tell() == 0:
-                w.writerow(header + ["fingerprint", "repeat_participant"])
+                w.writerow(header + ["browser_fingerprint", "repeat_browser"])
             for row in rows:
                 w.writerow(row + [fingerprint, repeat])
             f.flush()
@@ -337,8 +338,6 @@ def store_data():
             raise HTTPError(413, "Payload too large.")
 
         content = raw.decode('utf-8')
-        start = SERVER_START_TIMES.get(request.query.get('t', ''), "NA")
-        content = add_server_times(content, start, server_now())
 
         # Whitelisted: `results` (default) or `survey`.
         kind = request.query.get('kind', 'results')
@@ -346,6 +345,8 @@ def store_data():
             raise HTTPError(400, "Unknown kind; expected 'results' or 'survey'.")
 
         if kind == 'survey':
+            start = SERVER_START_TIMES.get(request.query.get('t', ''), "NA")
+            content = add_server_times(content, start, server_now())
             append_survey(content, hashed_fingerprint(request.get_header('X-Fingerprint')))
             logging.info("Appended a survey row to %s", SURVEY_FILE)
             return "Your data has been recorded. You may now close this window."

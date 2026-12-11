@@ -46,9 +46,9 @@ parts <- lapply(files, function(path) {
     unreadable <<- c(unreadable, basename(path))
     return(NULL)
   }
-  # No participant_id (e.g. Stroop): use the file name's random part.
-  if (!"participant_id" %in% names(d)) {
-    d$participant_id <- rep(sub("^results_(.+)\\.csv$", "\\1", basename(path)), nrow(d))
+  # No session_id (e.g. Stroop): use the file name's random part.
+  if (!"session_id" %in% names(d)) {
+    d$session_id <- rep(sub("^results_(.+)\\.csv$", "\\1", basename(path)), nrow(d))
   }
   d$source_file <- rep(basename(path), nrow(d))
   d
@@ -62,10 +62,10 @@ if (length(parts) == 0) stop("None of the results files could be read.")
 trials <- stack(parts)
 
 # Duplicate submissions: keep both, warn.
-per_id <- tapply(trials$source_file, trials$participant_id,
+per_id <- tapply(trials$source_file, trials$session_id,
                  function(x) length(unique(x)))
 if (any(per_id > 1)) {
-  warning("participant_id in more than one results file (kept all): ",
+  warning("session_id in more than one results file (kept all): ",
           paste(names(per_id)[per_id > 1], collapse = ", "), call. = FALSE)
 }
 
@@ -76,27 +76,27 @@ if (file.exists(survey_path)) {
   survey <- read_as_text(survey_path)
 
   # Repeated submission: use the last row.
-  dup <- duplicated(survey$participant_id, fromLast = TRUE)
+  dup <- duplicated(survey$session_id, fromLast = TRUE)
   if (any(dup)) {
     warning("Several survey rows for: ",
-            paste(unique(survey$participant_id[dup]), collapse = ", "),
+            paste(unique(survey$session_id[dup]), collapse = ", "),
             "; using the last one of each.", call. = FALSE)
     survey <- survey[!dup, , drop = FALSE]
   }
 
-  no_survey <- setdiff(unique(trials$participant_id), survey$participant_id)
+  no_survey <- setdiff(unique(trials$session_id), survey$session_id)
   if (length(no_survey) > 0) {
-    message("No survey row for ", length(no_survey), " participant(s): ",
+    message("No survey row for ", length(no_survey), " session(s): ",
             paste(no_survey, collapse = ", "))
   }
-  no_trials <- setdiff(survey$participant_id, trials$participant_id)
+  no_trials <- setdiff(survey$session_id, trials$session_id)
   if (length(no_trials) > 0) {
     message("Survey row but no results file for ", length(no_trials),
-            " participant(s): ", paste(no_trials, collapse = ", "))
+            " session(s): ", paste(no_trials, collapse = ", "))
   }
 
   # Skip columns already in the trial data.
-  row_of <- match(trials$participant_id, survey$participant_id)
+  row_of <- match(trials$session_id, survey$session_id)
   for (col in setdiff(names(survey), names(trials))) {
     trials[[col]] <- survey[[col]][row_of]
   }
@@ -114,13 +114,13 @@ trials[] <- lapply(trials, function(x) {
 out_path <- file.path(data_dir, "combined.csv")
 write.csv(trials, out_path, row.names = FALSE, na = "NA", fileEncoding = "UTF-8")
 
-n_participants <- length(unique(trials$participant_id))
+n_participants <- length(unique(trials$session_id))
 message("Wrote ", nrow(trials), " rows from ", n_participants,
-        " participant(s) to ", out_path)
+        " session(s) to ", out_path)
 
 # Participants per list (rows with list 0, from older files, not counted).
 if ("list" %in% names(trials)) {
-  lists <- unique(trials[!trials$list %in% c("0", 0, NA), c("participant_id", "list")])
+  lists <- unique(trials[!trials$list %in% c("0", 0, NA), c("session_id", "list")])
   message("Participants per list:")
   print(table(list = lists$list))
 }

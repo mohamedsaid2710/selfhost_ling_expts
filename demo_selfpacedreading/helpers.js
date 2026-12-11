@@ -1030,6 +1030,20 @@ function participantTimeZone() {
 }
 
 // Header + one CSV row from an object (strings quoted, numbers bare).
+/**
+ * Renumber trial_index 1, 2, 3, ... over the saved trials only (jsPsych counts
+ * every screen, so the raw numbers have gaps).  Rows of the same trial (e.g.
+ * the words of one sentence) keep one shared number.
+ */
+function renumberTrials(rows) {
+  const number = new Map();
+  rows.forEach((row) => {
+    if (!number.has(row.trial_index)) number.set(row.trial_index, number.size + 1);
+    row.trial_index = number.get(row.trial_index);
+  });
+  return rows;
+}
+
 function csvFrom(rows) {
   const headers = Object.keys(rows[0]);
   const line = (row) =>

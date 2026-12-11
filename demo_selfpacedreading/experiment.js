@@ -35,7 +35,7 @@ const KEY_NO = "f"; // are generated from these two
 const ALLOWED_DEVICES = ["desktop", "mobile"];
 
 // Flag repeat participants with a browser fingerprint (survey.csv: columns
-// fingerprint, repeat_participant).  false when the recruiting platform
+// browser_fingerprint, repeat_browser).  false when the recruiting platform
 // (Prolific, MTurk) already prevents repeats; both columns are then NA.
 const FINGERPRINT_ENABLED = true;
 
@@ -250,7 +250,7 @@ async function runExperiment() {
 function startSession() {
   const join_date = new Date();
   return {
-    participant_id: "P" + Math.random().toString(36).substr(2, 8).toUpperCase(),
+    session_id: "S" + Math.random().toString(36).substr(2, 8).toUpperCase(),
     participant_local_start_time: localTimestamp(join_date),
     timezone: participantTimeZone(),
     start_perf: performance.now(),
@@ -472,8 +472,6 @@ function addSentenceTrials(
   const ask = assignQuestionTrials(stim_list, question_probability);
   // Warn about unreadable CorrectAnswer values.
   validateCorrectAnswers(stim_list);
-  // Logged as prev_question_shown.
-  let previous_had_question = null;
 
   stim_list.forEach((stim, index) => {
     const id = stim[0];
@@ -533,7 +531,6 @@ function addSentenceTrials(
         is_filler: is_filler,
         stim_extra: stim.extra,
         question_shown: question_shown,
-        prev_question_shown: previous_had_question,
       },
     });
 
@@ -549,7 +546,6 @@ function addSentenceTrials(
         stim_extra: stim.extra,
         is_question: true,
         question_shown: true,
-        prev_question_shown: previous_had_question,
         correct_response: scored_answer,
       };
 
@@ -650,8 +646,6 @@ function addSentenceTrials(
         });
       }
     }
-
-    previous_had_question = question_shown;
   });
 }
 
@@ -670,7 +664,7 @@ async function finishSession(jsPsych, session, study) {
     total_duration_sec,
   });
   const survey_columns = surveyColumns(raw_data);
-  const { participant_id, participant_local_start_time, timezone } = session;
+  const { session_id, participant_local_start_time, timezone } = session;
   // Font size as measured on the page by the plugin.
   const first_reading = raw_data.find(
     (trial) => trial.words && trial.words.length > 0,
@@ -687,16 +681,24 @@ async function finishSession(jsPsych, session, study) {
 
   const csv_content = csvFrom(clean_rows);
 
-  // Questionnaire: one row, linked to the trials by participant_id.
+  // Questionnaire: one row per session, linked to the trials by session_id;
+  // also holds the session-level columns (times, screen).
   const survey_row = Object.keys(survey_columns).length
     ? csvFrom([
         {
-          participant_id: participant_id,
+          session_id: session_id,
           participant_local_start_time: participant_local_start_time,
+          participant_local_end_time: participant_local_end_time,
           timezone: timezone,
+          total_duration_sec: total_duration_sec,
+          // server_rotation, or random_fallback if /get_list did not answer.
+          list_assignment: study.assignment.assignment,
+          // Comprehension questions (practice excluded).
+          ...scoreComprehension(raw_data),
           // Display context (once per participant).
           device: session.device,
           viewport_width_px: window.innerWidth,
+          viewport_height_px: window.innerHeight,
           font_size_px: font_size_px,
           device_pixel_ratio: window.devicePixelRatio,
           ...survey_columns,
@@ -714,22 +716,16 @@ async function finishSession(jsPsych, session, study) {
 
 // Session-level comprehension scores, written onto every row.
 function scoreComprehension(raw_data) {
-  // Accuracy over scorable, non-practice questions; unanswered ones are
-  // counted separately, not as errors.
+  // Accuracy over scorable, non-practice questions (an answer is required).
   const is_question_trial = (trial) => trial.is_question === true;
 
   let n_questions_asked = 0;
   let n_questions_scored = 0;
   let n_questions_correct = 0;
-  let n_questions_unanswered = 0;
 
   raw_data.forEach((trial) => {
     if (!is_question_trial(trial) || trial.is_practice) return;
     n_questions_asked++;
-    if (trial.response === "NA") {
-      n_questions_unanswered++;
-      return;
-    }
     if (trial.correct === undefined || trial.correct === null) return;
     n_questions_scored++;
     if (trial.correct) n_questions_correct++;
@@ -743,15 +739,13 @@ function scoreComprehension(raw_data) {
 
   console.info(
     `Comprehension accuracy: ${n_questions_correct}/${n_questions_scored} ` +
-      `scored (${accuracy}); ${n_questions_asked} questions asked, ` +
-      `${n_questions_unanswered} unanswered.`,
+      `scored (${accuracy}); ${n_questions_asked} questions asked.`,
   );
 
   return {
     n_questions_asked,
     n_questions_scored,
     n_questions_correct,
-    n_questions_unanswered,
     accuracy,
   };
 }
@@ -776,37 +770,15 @@ function surveyColumns(raw_data) {
 
 // Long format: one row per word and one per comprehension question.
 function buildResultRows(raw_data, session, study, ended) {
-  const { participant_id, participant_local_start_time, timezone } = session;
-  const { participant_local_end_time, total_duration_sec } = ended;
+  const { session_id } = session;
   const { assignment, stimExtras } = study;
-  const {
-    n_questions_asked,
-    n_questions_scored,
-    n_questions_correct,
-    n_questions_unanswered,
-    accuracy,
-  } = scoreComprehension(raw_data);
-
   const clean_rows = [];
 
   // `??`, not `||`: 0 is a valid value.
   const shared = (trial) => ({
-    participant_id: participant_id,
-    // Participant's clock, with UTC offset.  server.py adds server_start_time
-    // and server_end_time (the server's clock) to every row.
-    participant_local_start_time: participant_local_start_time,
-    participant_local_end_time: participant_local_end_time,
-    timezone: timezone,
-    total_duration_sec: total_duration_sec,
-    // Session-level accuracy, repeated on every row.
-    n_questions_asked: n_questions_asked,
-    n_questions_scored: n_questions_scored,
-    n_questions_correct: n_questions_correct,
-    n_questions_unanswered: n_questions_unanswered,
-    accuracy: accuracy,
+    session_id: session_id,
     // 0 = filler.
     list: assignment.list_name,
-    list_assignment: assignment.assignment,
     presentation_mode: presentationMode(session.device),
     trial_index: trial.trial_index,
     item_id: trial.item_id ?? "",
@@ -814,14 +786,11 @@ function buildResultRows(raw_data, session, study, ended) {
     condition: trial.condition ?? "NA",
     // Optional ConditionLabel column; NA if absent.
     condition_label: trial.condition_label ?? "NA",
-    is_practice: trial.is_practice ?? false,
-    // Probed trials differ per participant; prev_question_shown is NA on a
-    // block's first sentence.
+    // Probed trials differ per participant.
     question_probability: trial.is_practice
       ? PRACTICE_QUESTION_PROBABILITY
       : QUESTION_PROBABILITY,
     question_shown: trial.question_shown ?? "NA",
-    prev_question_shown: trial.prev_question_shown ?? "NA",
     // 1 = sentence wrapped; check against condition.  NA on question rows.
     line_break: trial.line_break ?? "NA",
   });
@@ -873,7 +842,7 @@ function buildResultRows(raw_data, session, study, ended) {
     }
   });
 
-  return clean_rows;
+  return renumberTrials(clean_rows);
 }
 
 // Start once the page is built: the scripts load in <head>, so <body> does

@@ -148,9 +148,9 @@ Give every item every condition once, and use a multiple of the number of condit
 
 ## Repeat participants
 
-The sentence experiments flag people who take part more than once from the same browser.  At the start, [FingerprintJS](https://github.com/fingerprintjs/fingerprintjs) (open source, MIT) computes an ID from properties of the browser; it stays the same in private windows and after cookies are deleted.  The ID is sent to the server with the questionnaire and never stored: `survey.csv` gets only a keyed hash of it (`fingerprint`) and `repeat_participant`, the number of earlier participants with the same fingerprint (`0` = first time, `NA` = no fingerprint, e.g. when an ad blocker stops the script).  The key is in `.fingerprint_key` in the experiment folder, created on first use; keep it for the whole study and do not share it.
+The sentence experiments flag people who take part more than once from the same browser.  At the start, [FingerprintJS](https://github.com/fingerprintjs/fingerprintjs) (open source, MIT) computes an ID from properties of the browser; it stays the same in private windows and after cookies are deleted.  The ID is sent to the server with the questionnaire and never stored: `survey.csv` gets only a keyed hash of it (`browser_fingerprint`) and `repeat_browser`, the number of earlier sessions from the same browser (`0` = first time, `NA` = no fingerprint, e.g. when an ad blocker stops the script).  The key is in `.fingerprint_key` in the experiment folder, created on first use; keep it for the whole study and do not share it.
 
-The fingerprint identifies a browser on a device, not a person: two identical lab computers can look like one participant, and the same person on a phone and a laptop looks like two.  Treat `repeat_participant` as a flag to check, not as proof.  Mention it in the consent form.  If the recruiting platform already prevents repeats (Prolific, MTurk), set `FINGERPRINT_ENABLED = false` at the top of `experiment.js`: no fingerprint is computed, and both columns are `NA`.
+The fingerprint identifies a browser on a device, not a person: two identical lab computers can look like one participant, and the same person on a phone and a laptop looks like two.  Treat `repeat_browser` as a flag to check, not as proof.  Mention it in the consent form.  If the recruiting platform already prevents repeats (Prolific, MTurk), set `FINGERPRINT_ENABLED = false` at the top of `experiment.js`: no fingerprint is computed, and both columns are `NA`.
 
 ## Compiling all individual result files into one file
 
@@ -162,7 +162,7 @@ Rscript R/combine_results.R demo_judgment_task/data
 Rscript R/combine_results.R demo_cloze_task/data
 ```
 
-This writes `combined.csv` into that data directory: all participants' rows stacked, with each participant's survey answers added to every one of their rows (matched by `participant_id`), and a column `source_file` naming the file each row came from.  Results files without a `participant_id` column (e.g. from the Stroop demo) get the random part of their file name as `participant_id`.  The script also prints the number of participants per Latin square list, and warns about files it could not read, participants without a survey row, and duplicate submissions.  It uses base R only, so nothing needs to be installed.  Rerun it whenever new data has come in; `combined.csv` is overwritten.
+This writes `combined.csv` into that data directory: all participants' rows stacked, with each participant's survey answers added to every one of their rows (matched by `session_id`), and a column `source_file` naming the file each row came from.  Results files without a `session_id` column (e.g. from the Stroop demo) get the random part of their file name as `session_id`.  The script also prints the number of participants per Latin square list, and warns about files it could not read, participants without a survey row, and duplicate submissions.  It uses base R only, so nothing needs to be installed.  Rerun it whenever new data has come in; `combined.csv` is overwritten.
 
 ## Checking how often the experiment was opened
 

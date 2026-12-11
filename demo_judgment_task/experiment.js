@@ -32,7 +32,7 @@ const KEY_NO = "f";
 const ALLOWED_DEVICES = ["desktop", "mobile"];
 
 // Flag repeat participants with a browser fingerprint (survey.csv: columns
-// fingerprint, repeat_participant).  false when the recruiting platform
+// browser_fingerprint, repeat_browser).  false when the recruiting platform
 // (Prolific, MTurk) already prevents repeats; both columns are then NA.
 const FINGERPRINT_ENABLED = true;
 
@@ -190,7 +190,7 @@ async function runExperiment() {
 function startSession() {
   const join_date = new Date();
   return {
-    participant_id: "P" + Math.random().toString(36).substr(2, 8).toUpperCase(),
+    session_id: "S" + Math.random().toString(36).substr(2, 8).toUpperCase(),
     participant_local_start_time: localTimestamp(join_date),
     timezone: participantTimeZone(),
     start_perf: performance.now(),
@@ -333,7 +333,6 @@ function addSentenceTrials(pages, stim_list, is_practice, question_probability, 
   // Which sentences get a question: drawn once per block, balanced over conditions.
   const ask = assignQuestionTrials(stim_list, question_probability);
   validateCorrectAnswers(stim_list);
-  let previous_had_question = null;
 
   stim_list.forEach((stim, index) => {
     const sentence = stim[2];
@@ -361,7 +360,6 @@ function addSentenceTrials(pages, stim_list, is_practice, question_probability, 
       is_filler: study.filler_rows.has(stim),
       stim_extra: stim.extra,
       question_shown: question_text !== null,
-      prev_question_shown: previous_had_question,
     };
 
     // Fixation (not saved).
@@ -396,7 +394,6 @@ function addSentenceTrials(pages, stim_list, is_practice, question_probability, 
         }),
       );
     }
-    previous_had_question = question_text !== null;
   });
 }
 
@@ -456,15 +453,23 @@ async function finishSession(jsPsych, session, study) {
   const rows = buildResultRows(raw_data, session, study, ended);
   const survey_columns = surveyColumns(raw_data);
 
-  // Questionnaire: one row, linked to the trials by participant_id.
+  // Questionnaire: one row per session, linked to the trials by session_id;
+  // also holds the session-level columns (times, device).
   const survey_row = Object.keys(survey_columns).length
     ? csvFrom([
         {
-          participant_id: session.participant_id,
+          session_id: session.session_id,
           participant_local_start_time: session.participant_local_start_time,
+          participant_local_end_time: ended.participant_local_end_time,
           timezone: session.timezone,
+          total_duration_sec: ended.total_duration_sec,
+          // server_rotation, or random_fallback if /get_list did not answer.
+          list_assignment: study.assignment.assignment,
+          // Comprehension questions (practice excluded).
+          ...scoreComprehension(raw_data),
           device: session.device,
           viewport_width_px: window.innerWidth,
+          viewport_height_px: window.innerHeight,
           ...survey_columns,
         },
       ])
@@ -477,7 +482,7 @@ async function finishSession(jsPsych, session, study) {
   });
 }
 
-// Session-level comprehension scores (non-practice questions), on every row.
+// Session-level comprehension scores (non-practice questions), in survey.csv.
 function scoreComprehension(raw_data) {
   const questions = raw_data.filter((t) => t.is_question === true && !t.is_practice);
   const answered = questions.filter((t) => t.response !== "NA");
@@ -487,7 +492,6 @@ function scoreComprehension(raw_data) {
     n_questions_asked: questions.length,
     n_questions_scored: scored.length,
     n_questions_correct: n_correct,
-    n_questions_unanswered: questions.length - answered.length,
     // NA, not 0: no scorable question is not the same as none correct.
     accuracy: scored.length ? Math.round((1000 * n_correct) / scored.length) / 1000 : "NA",
   };
@@ -509,26 +513,16 @@ function surveyColumns(raw_data) {
 // One row per rating and one per question.
 function buildResultRows(raw_data, session, study, ended) {
   const { assignment, stimExtras } = study;
-  const scores = scoreComprehension(raw_data);
   const rows = [];
 
   const shared = (trial) => ({
-    participant_id: session.participant_id,
-    participant_local_start_time: session.participant_local_start_time,
-    participant_local_end_time: ended.participant_local_end_time,
-    timezone: session.timezone,
-    total_duration_sec: ended.total_duration_sec,
-    ...scores,
+    session_id: session.session_id,
     list: assignment.list_name,
-    list_assignment: assignment.assignment,
     trial_index: trial.trial_index,
     item_id: trial.item_id,
     condition: trial.condition,
     condition_label: trial.condition_label,
-    is_practice: trial.is_practice,
-    is_filler: trial.is_filler,
     question_shown: trial.question_shown,
-    prev_question_shown: trial.prev_question_shown ?? "NA",
     sentence: trial.sentence,
   });
 
@@ -555,7 +549,7 @@ function buildResultRows(raw_data, session, study, ended) {
       });
     }
   });
-  return rows;
+  return renumberTrials(rows);
 }
 
 // Start once the page is built (the scripts load in <head>).

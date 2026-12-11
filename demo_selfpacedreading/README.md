@@ -99,9 +99,9 @@ The number of lists follows the number of conditions per item, so a design with 
 
 **Regions:** words in curly braces are shown and timed as one unit: `the man who {I saw} left`.
 
-**Fillers** (optional) are not part of the Latin square: every participant sees every filler, mixed in with the targets, and fillers carry `is_filler` true (and `condition` 0) in the results.  They can go in either place, or both:
+**Fillers** (optional) are not part of the Latin square: every participant sees every filler, mixed in with the targets, and fillers have `condition` 0 in the results.  They can go in either place, or both:
 
-- **The filler file** (`fillers.tsv` or `fillers.csv`).  It needs **no Condition column**: without a header row it is read as ItemID, Sentence, QuestionText, CorrectAnswer.  Filler IDs may be plain numbers (`1`, `2`, `3`, …), even the same numbers as target items; `is_filler` tells them apart.
+- **The filler file** (`fillers.tsv` or `fillers.csv`).  It needs **no Condition column**: without a header row it is read as ItemID, Sentence, QuestionText, CorrectAnswer.  Filler IDs may be plain numbers (`1`, `2`, `3`, …), even the same numbers as target items; `condition` 0 tells them apart.
 
   ```
   1	The children, tired after the trip, fell asleep in the car.	Were the children tired?	Yes
@@ -131,33 +131,31 @@ Condition `0` is therefore reserved for fillers and cannot be used as a Latin sq
 All results are written to the subdirectory `data`:
 
 - `results_<uuid>.csv`: one file per participant, written when the session ends, **one row per word** and one row per question.
-- `survey.csv`: the questionnaire, one row per participant, linked to the results by `participant_id`.
+- `survey.csv`: the questionnaire, one row per session, linked to the results by `session_id`.
 - `list_counter.txt`: for each list, how many participants started it and how many completed it (sent their data); the difference is the dropouts.  It also holds the position in the list rotation.  Delete it to start again at list 1 with all counts at zero.
 
 This is the same layout as on exphost.  Each participant's trials get a file of their own, so a failed or interrupted write can cost at most one participant's data, and a participant who withdraws is removed by deleting one file and their row in `survey.csv`.  To combine all participants into one file, with their survey answers added, run `Rscript R/combine_results.R demo_selfpacedreading/data` from the top of the repository; it writes `data/combined.csv`.  `server.py` locks `survey.csv` while appending, so participants who finish at the same moment cannot mix their rows; line breaks typed into the comments box stay inside the row.
 
-The lists are handed out in rotation (`/get_list`), so the number of participants per list stays balanced.  If the experiment is served by a server without this endpoint, for example a plain static file server, lists are chosen at random and the `list_assignment` column says `random_fallback`.
+The lists are handed out in rotation (`/get_list`), so the number of participants per list stays balanced.  If the experiment is served by a server without this endpoint, for example a plain static file server, lists are chosen at random and the `list_assignment` column in `survey.csv` says `random_fallback`.
 
 The most important columns:
 
 | Column | Content |
 | :--- | :--- |
-| `participant_id` | Random ID, one per session |
+| `session_id` | Random ID, one per session (not per person: someone who takes part twice gets two) |
 | `presentation_mode` | The mode this participant saw (always `3` on phones) |
 | `list` | The participant's list, `L1`…`Ln`; **`0` marks a filler** |
-| `item_id`, `condition`, `condition_label` | The item and its condition |
-| `is_practice` | `true` for the practice sentences (`item_id` 0) |
+| `item_id`, `condition`, `condition_label` | The item and its condition (`practice` for practice sentences, `0` for fillers) |
 | `type` | `WORD` or `QUESTION` |
 | `word_pos`, `word`, `rt` | Position, word (or region) and reading time in ms |
 | `response`, `correct` | Answer to a question and whether it was correct |
-| `question_shown`, `prev_question_shown` | Whether this sentence, and the one before, was followed by a question |
+| `question_shown` | Whether this sentence was followed by a question |
 | `line_break` | `1` if the sentence wrapped onto a second line on this participant's screen |
 | `line` | Screen line of the word (`1`, `2`, …), so you can see where the sentence wrapped |
-| `accuracy`, `n_questions_*` | The participant's comprehension score, repeated on every row |
 | `premature_responses` | Key presses or taps that came before the next word was on screen |
 | `stim_<name>` | Extra columns from the stimulus file |
 
-The participant's screen is described once per participant in `survey.csv`: `device` (`desktop` or `mobile`), `viewport_width_px`, `font_size_px` and `device_pixel_ratio`.
+Session-level information is in `survey.csv`, once per session: start and end times (participant's clock and server's clock), `timezone`, `total_duration_sec`, the comprehension score (`n_questions_asked`, `n_questions_scored`, `n_questions_correct`, `accuracy`; practice excluded), and the screen: `device` (`desktop` or `mobile`), `viewport_width_px`, `viewport_height_px`, `font_size_px` and `device_pixel_ratio`.
 
 Missing values are written as `NA`.  The reading time of a word is measured from the screen refresh in which the word appeared, not from the moment the program changed it.  The first key press of a sentence shows the first word and is not a reading time.
 
